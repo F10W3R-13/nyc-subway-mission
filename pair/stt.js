@@ -8,6 +8,7 @@
 // onTurn({ order, text, final, speaker, words:[{text,start,end,speaker}], at }) is called for every update
 //   of a turn; the latest call for an order replaces the earlier ones. speaker is "A", "B", … or "PENDING".
 // onStatus(state, detail): "connecting" | "live" | "closed" | "error".
+// Options: gate() -> false sends silence instead of the mic (push-to-talk); the session has level() and endTurn().
 window.STT = (() => {
   const WS_URL = "wss://streaming.assemblyai.com/v3/ws";
   const RATE = 16000, CHUNK = 800; // 50 ms of 16 kHz mono
@@ -60,9 +61,6 @@ registerProcessor("pcm16", Pcm16);`;
     const tok = o.token || await token(o.code);
     const q = new URLSearchParams({ speech_model: "assemblyai-stt-3-7-realtime", sample_rate: RATE, encoding: "pcm_s16le", speaker_labels: "true", token: tok });
     if (o.maxSpeakers) q.set("max_speakers", o.maxSpeakers);
-    const ws = new WebSocket(`${o.wsUrl || WS_URL}?${q}`);
-    ws.binaryType = "arraybuffer";
-
     const ctx = new AudioContext();
     const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
     await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
@@ -71,14 +69,20 @@ registerProcessor("pcm16", Pcm16);`;
     const src = isEl ? ctx.createMediaElementSource(o.source) : ctx.createMediaStreamSource(o.source);
     const mute = ctx.createGain(); mute.gain.value = 0;
     src.connect(node); node.connect(mute); mute.connect(ctx.destination); // keep the worklet pulled
+    const an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);
+    const lv = new Float32Array(an.fftSize);
     if (isEl) src.connect(ctx.destination); // hear the recording while it streams
 
+    // Open the socket only after the awaits above, so no message (Begin) can arrive before the handlers exist.
+    const ws = new WebSocket(`${o.wsUrl || WS_URL}?${q}`);
+    ws.binaryType = "arraybuffer";
     let t0 = 0, closed = false, done;
     const ended = new Promise(r => (done = r));
+    const gate = o.gate || null; // push-to-talk: send silence while nobody holds a button
     node.port.onmessage = e => {
       if (ws.readyState !== 1) return;
       if (!t0) t0 = performance.now();
-      ws.send(e.data);
+      ws.send(gate && !gate() ? new ArrayBuffer(e.data.byteLength) : e.data);
     };
     ws.onmessage = e => {
       let m; try { m = JSON.parse(e.data); } catch { return; }
@@ -105,7 +109,11 @@ registerProcessor("pcm16", Pcm16);`;
       finish();
       if (ws.readyState <= 1) ws.close();
     }
-    return { stop, ws, ended, startedAt: () => t0 };
+    // 0..1 loudness of the input right now, for the voice meter.
+    function level() { an.getFloatTimeDomainData(lv); let x = 0; for (const v of lv) x += v * v; return Math.min(1, Math.sqrt(x / lv.length) * 6); }
+    // End the current turn now (push-to-talk release) instead of waiting for silence.
+    function endTurn() { if (ws.readyState === 1) ws.send(JSON.stringify({ type: "ForceEndpoint" })); }
+    return { stop, ws, ended, level, endTurn, startedAt: () => t0 };
   }
 
   return { start, token, mic, RATE };

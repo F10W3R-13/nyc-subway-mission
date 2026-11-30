@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Subway Mission · Pair</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#12141c;font-family:Inter,"Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;color:#1d2433;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;border:0;cursor:pointer;color:inherit;background:none}
+input{font:inherit}
+#stage{position:absolute;left:50%;top:50%;width:1440px;height:920px;transform-origin:center;overflow:hidden;background:#f7f3ea;border-radius:18px}
+svg.map{position:absolute;inset:0;width:100%;height:100%}
+.line{transition:opacity .4s}
+.line.blocked{opacity:.25}
+.st .x{display:none}
+.st.closed .x{display:inline}
+.st.closed .c{fill:#ff3b30;stroke:#fff}
+.lbl.closed{fill:#ff3b30}
+#route{fill:none;stroke:#fff;stroke-width:7;stroke-linecap:round;stroke-dasharray:3 16;opacity:0;animation:march 0.8s linear infinite}
+#route.on{opacity:.95}
+@keyframes march{to{stroke-dashoffset:-19}}
+.bub{opacity:0;transition:opacity .2s}
+.bub.on{opacity:1}
+.bub circle{animation:blink 1.2s infinite}
+.bub circle:nth-child(2){animation-delay:.2s}.bub circle:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,100%{opacity:.3}40%{opacity:1}}
+
+.hud{position:absolute;display:flex;align-items:center;gap:12px}
+.pill{background:#fff;border-radius:22px;box-shadow:0 4px 16px rgba(20,26,46,.14);display:flex;align-items:center;gap:10px;padding:10px 18px;font-weight:800}
+.dark{background:#141a2e;color:#fff}
+.tl{left:24px;top:22px}.tc{left:50%;top:22px;transform:translateX(-50%)}.tr{right:24px;top:22px}
+.goalpill{font-size:18px}
+.goalpill .ic{width:36px;height:36px;border-radius:50%;background:#fccc0a;display:grid;place-items:center}
+.steps{gap:0;padding:12px 20px}
+.dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:900;transition:all .3s}
+.dot.d{background:#13c27a}
+.dot.n{background:#fff4e5;border:3px solid #ff8a00;color:#ff8a00;width:36px;height:36px}
+.dot.t{background:#e7ebf3;color:#9aa3b5}
+.seg{width:26px;height:4px;background:#e7ebf3;border-radius:2px;transition:background .3s}
+.seg.d{background:#13c27a}
+.timer{font-size:24px;font-variant-numeric:tabular-nums}
+.timer.low{color:#ff8a8a}
+.star{color:#fccc0a;font-size:20px}
+#score{font-variant-numeric:tabular-nums;min-width:40px}
+.bump{animation:bump .5s}
+@keyframes bump{40%{transform:scale(1.25)}}
+
+.pop{position:absolute;right:28px;top:110px;width:360px;background:#fff;border-radius:24px;box-shadow:0 24px 60px rgba(20,26,46,.35);overflow:hidden;transform:translateX(420px);transition:transform .45s cubic-bezier(.2,1.3,.4,1)}
+.pop.on{transform:none}
+.pop .top{background:linear-gradient(135deg,#ff5a3c,#ff8a00);color:#fff;padding:22px 22px 18px;text-align:center}
+.pop.good .top{background:linear-gradient(135deg,#13c27a,#3dd68c)}
+.pop .big{width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center;margin:0 auto 10px;font-size:32px}
+.pop h3{font-size:28px;line-height:1.15;font-weight:900}
+.pop .bd{padding:16px 20px 20px;text-align:center}
+.quote{font-size:15px;color:#6b7896;margin-bottom:12px}
+.quote b{color:#1d2433}
+.ask{font-size:20px;font-weight:800;margin-bottom:16px}
+.btn{display:block;width:100%;background:#141a2e;color:#fff;border-radius:14px;padding:13px;font-weight:800;font-size:16px;text-align:center}
+.btn.ghost{background:#e7ebf3;color:#1d2433}
+.btn:disabled{opacity:.4}
+
+#toast{position:absolute;left:50%;top:96px;transform:translate(-50%,-20px);background:#141a2e;color:#fff;border-radius:18px;padding:12px 20px;font-weight:800;font-size:18px;opacity:0;pointer-events:none;transition:all .3s;display:flex;gap:12px;align-items:center;white-space:nowrap}
+#toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#toast button{background:#3dd68c;color:#141a2e;border-radius:10px;padding:6px 12px;font-weight:900;font-size:15px}
+
+.bottom{position:absolute;left:24px;right:24px;bottom:22px;display:flex;gap:14px;align-items:stretch}
+.voices{background:#141a2e;border-radius:22px;padding:12px 16px;display:flex;align-items:center;gap:14px;color:#fff}
+.vc{display:flex;flex-direction:column;align-items:center;gap:3px;touch-action:none}
+.vc small{font-size:11px;font-weight:800;color:#8fa0c8;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.av{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:20px;color:#fff;opacity:.55;transition:all .15s}
+.A{background:#ff6b4a}.B{background:#3d8bfd}.Q{background:#5c6680}
+.vc.on .av{opacity:1;box-shadow:0 0 0 4px #141a2e,0 0 0 7px #3dd68c}
+.ptt .vc .av{width:64px;height:64px;opacity:.85;font-size:24px}
+.ptt .vc.on .av{transform:scale(1.08)}
+.ptt .vc small{color:#fff}
+.wave{display:flex;align-items:center;gap:3px;height:28px}
+.wave i{width:4px;height:4px;border-radius:3px;background:#3dd68c;transition:height .08s}
+.sub{flex:1;min-width:0;background:rgba(20,26,46,.9);color:#fff;border-radius:22px;padding:16px 22px;font-size:21px;font-weight:600;display:flex;align-items:center;gap:14px}
+.sub .tag{width:32px;height:32px;border-radius:50%;font-size:14px;font-weight:900;display:grid;place-items:center;flex:none;color:#fff}
+.sub #subText{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+.sub .partial{color:#c6cfe6;font-style:italic}
+.sub .idle{color:#6b7896}
+.sub .more{margin-left:auto;font-size:13px;color:#8fa0c8;font-weight:700;display:flex;align-items:center;gap:6px;flex:none;padding:6px}
+.hint{background:linear-gradient(135deg,#5b4bff,#7b5cff);color:#fff;border-radius:22px;padding:14px 20px;width:320px;box-shadow:0 8px 22px rgba(91,75,255,.35);transition:background .3s}
+.hint small{display:block;font-size:11px;letter-spacing:1.3px;font-weight:800;color:#d9d4ff;margin-bottom:4px}
+.hint p{font-size:20px;font-weight:800}
+.hint.pulse{animation:pulse 1.4s infinite}
+.hint.nudge{background:linear-gradient(135deg,#ff8a00,#ffb300)}
+@keyframes pulse{50%{transform:scale(1.05);box-shadow:0 8px 34px rgba(91,75,255,.7)}}
+
+#chat{position:absolute;right:0;top:0;bottom:0;width:440px;background:#fff;box-shadow:-20px 0 50px rgba(20,26,46,.25);transform:translateX(460px);transition:transform .3s;display:flex;flex-direction:column;z-index:5}
+#chat.on{transform:none}
+#chat header{padding:20px 20px 12px;display:flex;gap:8px;align-items:center;border-bottom:1px solid #eef0f5}
+#chat header b{font-size:20px;margin-right:auto}
+.sm{background:#e7ebf3;border-radius:10px;padding:8px 12px;font-weight:800;font-size:14px}
+#chatList{flex:1;overflow:auto;padding:14px 20px;display:flex;flex-direction:column;gap:10px;-webkit-user-select:text;user-select:text}
+.row{display:flex;gap:10px;align-items:flex-start;font-size:17px;line-height:1.35}
+.row .tag{width:30px;height:30px;border-radius:50%;color:#fff;font-weight:900;font-size:13px;flex:none;display:grid;place-items:center}
+.row.out{color:#9aa3b5}
+#chat footer{padding:12px 20px;font-size:13px;color:#6b7896;border-top:1px solid #eef0f5}
+
+.screen{position:absolute;inset:0;display:none;place-items:center;background:rgba(247,243,234,.72);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);z-index:10}
+.screen.on{display:grid}
+.card{background:#fff;border-radius:30px;box-shadow:0 30px 80px rgba(20,26,46,.3);padding:38px 42px;width:600px}
+.card h1{font-size:34px;font-weight:900;margin-bottom:6px}
+.card .lead{color:#6b7896;font-size:17px;margin-bottom:24px}
+.f{margin-bottom:16px}
+.f label{display:block;font-size:14px;font-weight:800;color:#6b7896;margin-bottom:6px}
+.f input{width:100%;font-size:22px;font-weight:700;border:2px solid #e7ebf3;border-radius:14px;padding:12px 16px;outline:none;-webkit-user-select:text;user-select:text}
+.f input:focus{border-color:#5b4bff}
+.two{display:flex;gap:12px}.two>*{flex:1}
+.opt{border:2px solid #e7ebf3;border-radius:14px;padding:12px 14px;text-align:left;font-weight:800;font-size:17px}
+.opt small{display:block;font-weight:600;font-size:13px;color:#6b7896;margin-top:2px}
+.opt.on{border-color:#5b4bff;background:#f1efff}
+.err{color:#ff3b30;font-weight:800;min-height:24px;margin:10px 0 4px;font-size:16px}
+.card .btn{font-size:20px;padding:16px}
+.reg{display:flex;align-items:center;gap:16px;padding:16px;border-radius:18px;background:#f7f8fb;margin-bottom:12px;border:3px solid transparent}
+.reg.now{border-color:#5b4bff;background:#f1efff}
+.reg.ok{background:#eafaf2}
+.reg .av{opacity:1;width:56px;height:56px}
+.reg .say{font-size:24px;font-weight:900}
+.reg .state{margin-left:auto;font-weight:800;color:#6b7896;font-size:15px;text-align:right}
+.reg.ok .state{color:#13c27a}
+#regLive{min-height:28px;font-size:18px;color:#6b7896;margin:6px 0 14px;font-style:italic}
+.links{display:flex;gap:10px;margin-top:12px}.links .btn{font-size:15px;padding:11px}
+.meter{height:8px;border-radius:4px;background:#e7ebf3;overflow:hidden;margin-bottom:12px}
+.meter i{display:block;height:100%;width:0;background:#3dd68c;transition:width .08s}
+
+.res{width:860px;max-height:860px;display:flex;flex-direction:column}
+.res h1{font-size:40px}
+.big-score{display:flex;align-items:baseline;gap:10px;font-size:56px;font-weight:900;margin:6px 0 16px}
+.big-score .star{font-size:44px}
+.parts{display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap}
+.parts span{background:#f1f3f8;border-radius:12px;padding:8px 12px;font-weight:800;font-size:15px}
+.ratio{display:flex;height:42px;border-radius:14px;overflow:hidden;font-weight:900;color:#fff;font-size:16px;margin-bottom:8px}
+.ratio div{display:flex;align-items:center;padding:0 14px;white-space:nowrap;min-width:0;overflow:hidden;transition:width .8s}
+.ratio .B{justify-content:flex-end}
+.rnote{font-weight:800;color:#6b7896;margin-bottom:16px}
+.tx{flex:1;min-height:0;overflow:auto;background:#f7f8fb;border-radius:16px;padding:12px 16px;display:flex;flex-direction:column;gap:8px;margin-bottom:16px;-webkit-user-select:text;user-select:text}
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg class="map" id="map" viewBox="0 0 1440 920"></svg>
+
+  <div class="hud tl"><div class="pill goalpill"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#141a2e" stroke-width="2.5"/><circle cx="12" cy="12" r="4" fill="#141a2e"/></svg></div><span id="goal"></span></div></div>
+  <div class="hud tc"><div class="pill steps" id="steps"></div></div>
+  <div class="hud tr">
+    <div class="pill timer dark" id="timerPill"><svg width="30" height="30" viewBox="0 0 36 36"><circle cx="18" cy="18" r="14" fill="none" stroke="#2f3a5e" stroke-width="5"/><circle id="ring" cx="18" cy="18" r="14" fill="none" stroke="#3dd68c" stroke-width="5" stroke-dasharray="88" stroke-dashoffset="0" stroke-linecap="round" transform="rotate(-90 18 18)"/></svg><span id="timer">5:00</span></div>
+    <div class="pill dark"><span class="star">★</span><span id="score">0</span></div>
+  </div>
+
+  <div class="pop" id="pop">
+    <div class="top"><div class="big" id="popIcon">!</div><h3 id="popTitle"></h3></div>
+    <div class="bd"><div class="quote" id="popQuote"></div><div class="ask" id="popAsk"></div><button class="btn" id="popOk">OK</button></div>
+  </div>
+  <div id="toast"><span id="toastText"></span></div>
+
+  <div class="bottom">
+    <div class="voices" id="voices">
+      <div class="vc" id="vcA" data-who="A"><div class="av A">A</div><small id="nmA">A</small></div>
+      <div class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="vc" id="vcB" data-who="B"><div class="av B">B</div><small id="nmB">B</small></div>
+    </div>
+    <div class="sub"><button class="tag Q" id="subTag" title="누가 말했는지 바꾸기">?</button><span id="subText"><span class="idle">Talk to your partner in English!</span></span>
+      <button class="more" id="chatBtn"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z" fill="none" stroke="#8fa0c8" stroke-width="2.2" stroke-linejoin="round"/></svg>Chat</button></div>
+    <div class="hint" id="hint"><small id="hintLabel">💡 TRY SAYING</small><p id="hintText"></p></div>
+  </div>
+
+  <aside id="chat">
+    <header><b>대화 기록</b><button class="sm" id="swapBtn">A↔B 바꾸기</button><button class="sm" id="modeBtn">버튼 모드</button><button class="sm" id="chatClose">닫기</button></header>
+    <div id="chatList"></div>
+    <footer>동그라미(A/B)를 누르면 누가 말했는지 고칠 수 있어요.</footer>
+  </aside>
+
+  <!-- join -->
+  <section class="screen on" id="join"><div class="card">
+    <h1>Subway Mission 🚇</h1>
+    <p class="lead">둘이 영어로 이야기하며 길을 찾아요. 기기는 둘 사이 가까이에 두세요.</p>
+    <div class="f" id="codeField"><label>반 코드</label><input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="선생님이 알려 준 코드"></div>
+    <div class="two">
+      <div class="f"><label>학생 A 이름</label><input id="nameA" maxlength="12" placeholder="Minji"></div>
+      <div class="f"><label>학생 B 이름</label><input id="nameB" maxlength="12" placeholder="Joon"></div>
+    </div>
+    <div class="f"><label>말하는 방법</label><div class="two">
+      <button class="opt" data-mode="voice">🎙️ 그냥 말하기<small>목소리로 A·B를 알아들어요</small></button>
+      <button class="opt" data-mode="ptt">✋ 누르고 말하기<small>시끄러울 때. 내 버튼을 누른 채 말해요</small></button>
+    </div></div>
+    <div class="err" id="joinErr"></div>
+    <button class="btn" id="startBtn">시작하기</button>
+  </div></section>
+
+  <!-- voice registration -->
+  <section class="screen" id="register"><div class="card">
+    <h1>목소리 등록</h1>
+    <p class="lead">한 명씩 차례로, 평소 목소리로 말해 주세요.</p>
+    <div class="meter"><i id="regMeter"></i></div>
+    <div class="reg" id="regA"><div class="av A">A</div><div><div class="say" id="sayA"></div></div><div class="state" id="stA"></div></div>
+    <div class="reg" id="regB"><div class="av B">B</div><div><div class="say" id="sayB"></div></div><div class="state" id="stB"></div></div>
+    <div id="regLive"></div>
+    <div class="links"><button class="btn ghost" id="regSkip">건너뛰기</button><button class="btn ghost" id="regPtt">누르고 말하기로 바꾸기</button></div>
+  </div></section>
+
+  <!-- result -->
+  <section class="screen" id="result"><div class="card res">
+    <h1 id="resTitle"></h1>
+    <p class="lead" id="resLead"></p>
+    <div class="big-score"><span class="star">★</span><span id="resScore">0</span></div>
+    <div class="parts" id="resParts"></div>
+    <div class="ratio" id="resRatio"></div>
+    <div class="rnote" id="resNote"></div>
+    <div class="tx" id="resTx"></div>
+    <div class="two"><button class="btn ghost" id="againBtn">다시 하기</button><button class="btn" id="newBtn">처음으로</button></div>
+  </div></section>
+</div>
+<script src="stt.js"></script>
+<script src="mission.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
