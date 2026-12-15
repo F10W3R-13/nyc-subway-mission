@@ -7,6 +7,9 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { STATIONS, LINES, MISSIONS } from './network.js';
+import { createGame } from './game.js';
+import '../pair/stt.js';
 
 const STILL = new URLSearchParams(location.search).has('still');
 
@@ -25,19 +28,17 @@ const P = {
   navy: 0x1d2440,
 };
 
-// ---------- map (same story as pair/mission.js) ----------
-const ST = {
-  times: { x: -6, z: -3, name: 'Times Sq' },
-  gc: { x: 6, z: -3, name: 'Grand Central' },
-  s33: { x: 6, z: 5, name: '33 St' },
-  s34: { x: -6, z: 5, name: '34 St', closed: true },
-};
-const LINES = [
-  { id: 'N', color: 0xfccc0a, ink: '#1a1a1a', a: 'times', b: 's34' },
-  { id: 'S', color: 0x808183, ink: '#ffffff', a: 'times', b: 'gc' },
-  { id: '6', color: 0x00933c, ink: '#ffffff', a: 'gc', b: 's33' },
-];
-const GOAL = { x: 0, z: 5.67 };
+// ---------- map: real Midtown network (network.js) ----------
+const ST = STATIONS;
+const MISSION = MISSIONS.empire;
+const GOAL = MISSION.goalPos;
+const START = ST[MISSION.start];
+// every ribbon as a list of axis-aligned segments
+const SEGS = [];
+for (const l of LINES) for (let i = 0; i < l.path.length - 1; i++) {
+  const [ax, az] = l.path[i], [bx, bz] = l.path[i + 1];
+  SEGS.push({ line: l, ax, az, bx, bz });
+}
 
 // Island outline (a slice of Midtown), x east, z south.
 const ISLAND = [
@@ -155,13 +156,14 @@ const AVES = [-12, -9, -6, -3, 0, 3, 6, 9, 12];          // avenue centre lines 
 const STREETS = []; for (let k = -5; k <= 10; k++) STREETS.push(-3 + k * 1.3334); // street centre lines (z)
 const AVE_W = 0.62, ST_W = 0.34;
 // avenues and streets that carry a subway line are wide boulevards so the line reads
-const aveW = x => (Math.abs(Math.abs(x) - 6) < 0.01 ? 1.05 : AVE_W);
-const stW = z => (Math.abs(z + 3) < 0.01 ? 0.95 : Math.abs(z - 5) < 0.01 ? 0.6 : ST_W);
-const lineSegs = LINES.map(l => ({ ...l, A: ST[l.a], B: ST[l.b] }));
+const onAve = x => SEGS.some(g => g.ax === g.bx && Math.abs(g.ax - x) < 0.01);
+const onSt = z => SEGS.some(g => g.az === g.bz && Math.abs(g.az - z) < 0.01);
+const aveW = x => (onAve(x) ? 0.98 : AVE_W);
+const stW = z => (onSt(z) ? 0.78 : ST_W);
 function nearLine(x, z) {
   let d = 99;
-  for (const s of lineSegs) {
-    const minx = Math.min(s.A.x, s.B.x), maxx = Math.max(s.A.x, s.B.x), minz = Math.min(s.A.z, s.B.z), maxz = Math.max(s.A.z, s.B.z);
+  for (const g of SEGS) {
+    const minx = Math.min(g.ax, g.bx), maxx = Math.max(g.ax, g.bx), minz = Math.min(g.az, g.bz), maxz = Math.max(g.az, g.bz);
     const cx = Math.max(minx, Math.min(maxx, x)), cz = Math.max(minz, Math.min(maxz, z));
     d = Math.min(d, Math.hypot(x - cx, z - cz));
   }
@@ -182,13 +184,13 @@ function heightAt(x, z) {
   if (z < -4.4) h = 1.3 + rnd() * 2.7;                // skyline behind 42nd St
   else if (z < -3) h = 0.9 + rnd() * 1.2;
   if (Math.abs(x) > 7.6 && z > -3) h = 0.7 + rnd() * 1.6;
-  if (z > -3 && z < -1.2) h = Math.min(h, 0.55 + rnd() * 0.25);   // keep 42nd St line clear
   const dl = nearLine(x, z);
   if (dl < 1.7) h = Math.min(h, 0.4 + rnd() * 0.25);
   if (Math.hypot(x - GOAL.x, z - GOAL.z) < 3.2) h = Math.min(h, 0.4 + rnd() * 0.3);
   if (z > 7.8) h = Math.min(h, 0.5 + rnd() * 0.7);
   if (z > 6 && Math.abs(x - GOAL.x) < 4) h = Math.min(h, 0.35 + rnd() * 0.2);
-  if (z > 5 && z < 7.5 && Math.abs(Math.abs(x) - 6) < 3) h = Math.min(h, 0.7 + rnd() * 0.4);
+  // a line just north of a block hides behind it from the camera: keep the block in front low
+  if (SEGS.some(g => g.az === g.bz && z > g.az && z - g.az < 2.2 && x > Math.min(g.ax, g.bx) - 0.5 && x < Math.max(g.ax, g.bx) + 0.5)) h = Math.min(h, 0.45 + rnd() * 0.3);
   return h;
 }
 
@@ -403,70 +405,94 @@ flush();
 flushWindows();
 
 // ---------- subway lines: flat thick ribbons on the street ----------
-function ribbon(ax, az, bx, bz, color, y = 0.06, w = 0.44) {
+// Each ribbon is its own mesh (normal + suspended look), so events can switch a line off.
+function ribbon(ax, az, bx, bz, color, y = 0.06, w = 0.5) {
   const len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
-  add(box(w + 0.2, 0.025, len + 0.2, 0, y, 0, 0xfbf6ea));
-  const g0 = bucket.pop(); g0.rotateY(ang); g0.translate((ax + bx) / 2, 0, (az + bz) / 2); add(g0);
-  add(box(w + 0.05, 0.04, len + 0.05, 0, y + 0.01, 0, new THREE.Color(color).multiplyScalar(0.62).getHex()));
-  const g1 = bucket.pop(); g1.rotateY(ang); g1.translate((ax + bx) / 2, 0, (az + bz) / 2); add(g1);
-  add(box(w, 0.05, len, 0, y + 0.03, 0, color));
-  const g2 = bucket.pop(); g2.rotateY(ang); g2.translate((ax + bx) / 2, 0, (az + bz) / 2); add(g2);
+  const put = g => { g.rotateY(ang); g.translate((ax + bx) / 2, 0, (az + bz) / 2); add(g); };
+  put(box(w + 0.2, 0.025, len + w + 0.2, 0, y, 0, 0xfbf6ea));
+  put(box(w + 0.05, 0.04, len + w + 0.05, 0, y + 0.01, 0, new THREE.Color(color).multiplyScalar(0.62).getHex()));
+  put(box(w, 0.05, len + w, 0, y + 0.03, 0, color));
 }
-const T = ST.times, G = ST.gc, S33 = ST.s33, S34 = ST.s34;
-ribbon(T.x, T.z, G.x, G.z, 0x77787c, 0.06, 0.56);
-ribbon(G.x, G.z, S33.x, S33.z, 0x00933c, 0.06, 0.56);
-ribbon(T.x, T.z, T.x, 1.7, 0xfccc0a, 0.06, 0.56);
-flush(false);
-// the last stretch of the N line exists twice: open (yellow) and closed (greyed, red dashes)
-ribbon(T.x, 1.7, T.x, S34.z, 0xfccc0a, 0.06, 0.56);
-const nOpen = flush(false);
-ribbon(T.x, 1.7, T.x, S34.z, 0xa79d8c, 0.06, 0.5);
-for (let z = 1.95; z < S34.z - 0.6; z += 0.42) add(box(0.16, 0.03, 0.24, T.x, 0.13, z, 0xe5483d)); // red dashes
-const closureObjs = [flush(false)];
-// walking dots from both stations to the goal
-for (let x = -5.3; x <= -1.2; x += 0.34) { const g = new THREE.CylinderGeometry(0.055, 0.055, 0.02, 10); g.translate(x, 0.075, 5); add(tint(g, 0xffffff)); }
-for (let x = 1.2; x <= 5.3; x += 0.34) { const g = new THREE.CylinderGeometry(0.055, 0.055, 0.02, 10); g.translate(x, 0.075, 5); add(tint(g, 0xffffff)); }
-const goalObjs = [flush(false)];
+const lineMesh = {};   // id -> { on, off }
+LINES.forEach((l, i) => {
+  const y = 0.06 + i * 0.012; // stacked a hair apart so crossings never flicker
+  for (let k = 0; k < l.path.length - 1; k++) ribbon(...l.path[k], ...l.path[k + 1], l.color, y);
+  const on = flush(false);
+  for (let k = 0; k < l.path.length - 1; k++) {
+    const [ax, az] = l.path[k], [bx, bz] = l.path[k + 1];
+    ribbon(ax, az, bx, bz, 0xa79d8c, y, 0.46);
+    const len = Math.hypot(bx - ax, bz - az), n = Math.floor(len / 0.45);
+    for (let d = 1; d < n; d++) {
+      const t = d / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+      add(box(ax === bx ? 0.16 : 0.24, 0.03, ax === bx ? 0.24 : 0.16, x, y + 0.07, z, 0xe5483d));
+    }
+  }
+  const off = flush(false); off.visible = false;
+  lineMesh[l.id] = { on, off };
+});
 
-// ---------- stations: raised white pucks ----------
+// walking dots from the closest exits to the goal (along the street grid)
+const goalObjs = [];
+for (const id of Object.keys(MISSION.exits).filter(id => MISSION.exits[id] <= 4)) {
+  const s = ST[id], pts = [[s.x, s.z], [GOAL.x > s.x ? GOAL.x - 1.0 : GOAL.x + 1.0, s.z]];
+  for (let k = 0; k < pts.length - 1; k++) {
+    const [ax, az] = pts[k], [bx, bz] = pts[k + 1], len = Math.hypot(bx - ax, bz - az);
+    for (let d = 0.75; d < len; d += 0.34) {
+      const t = d / len, g = new THREE.CylinderGeometry(0.055, 0.055, 0.02, 10);
+      g.translate(ax + (bx - ax) * t, 0.085, az + (bz - az) * t); add(tint(g, 0xffffff));
+    }
+  }
+}
+goalObjs.push(flush(false));
+
+// ---------- stations: raised white pucks, bigger for transfers ----------
 const pulses = [];
-for (const k in ST) {
-  const s = ST[k];
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.64, 0.2, 40), lambert(P.navy));
-  rim.position.set(s.x, 0.16, s.z); rim.castShadow = true; rim.receiveShadow = true; scene.add(rim);
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 40), lambert(0xfbf7ef));
-  top.position.set(s.x, 0.27, s.z); top.receiveShadow = true; scene.add(top);
-  if (s.closed) {
-    const red = new THREE.Mesh(new THREE.CylinderGeometry(0.505, 0.505, 0.07, 40), lambert(0xe5483d));
-    red.position.set(s.x, 0.275, s.z); scene.add(red); closureObjs.push(red);
-    for (const r of [Math.PI / 4, -Math.PI / 4]) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.05, 0.13), lambert(0xffffff));
-      bar.position.set(s.x, 0.31, s.z); bar.rotation.y = r; scene.add(bar); closureObjs.push(bar);
-    }
-    for (let i = 0; i < 2; i++) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.8, 48), new THREE.MeshBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.6, depthWrite: false }));
-      ring.rotation.x = -Math.PI / 2; ring.position.set(s.x, 0.09, s.z); scene.add(ring); pulses.push({ m: ring, o: i * 0.5 }); closureObjs.push(ring);
-    }
+const stationObj = {}; // id -> { closed: [objects] }
+const linesAt = id => LINES.filter(l => l.stops.includes(id));
+for (const id in ST) {
+  const s = ST[id], big = linesAt(id).length > 1, r = big ? 0.58 : 0.46;
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.12, r + 0.14, 0.2, 40), lambert(P.navy));
+  rim.position.set(s.x, 0.18, s.z); rim.castShadow = true; rim.receiveShadow = true; scene.add(rim);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.06, 40), lambert(0xfbf7ef));
+  top.position.set(s.x, 0.29, s.z); top.receiveShadow = true; scene.add(top);
+  // closed look, hidden until an event closes the station
+  const closed = [];
+  const red = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.005, r + 0.005, 0.07, 40), lambert(0xe5483d));
+  red.position.set(s.x, 0.295, s.z); scene.add(red); closed.push(red);
+  for (const rot of [Math.PI / 4, -Math.PI / 4]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(r * 1.15, 0.05, 0.12), lambert(0xffffff));
+    bar.position.set(s.x, 0.335, s.z); bar.rotation.y = rot; scene.add(bar); closed.push(bar);
   }
-}
-
-// closure props: barricade across the N line and cones
-{
-  const g = new THREE.Group(); g.position.set(T.x, 0.06, S34.z - 1.05);
-  for (const dx of [-0.34, 0.34]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.12), lambert(0x3a3d46)); leg.position.set(dx, 0.15, 0); leg.castShadow = true; g.add(leg); }
-  for (let i = 0; i < 6; i++) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.04), lambert(i % 2 ? 0x22252e : 0xffc21a));
-    b.position.set(-0.325 + i * 0.13, 0.27, 0.03); b.castShadow = true; g.add(b);
+  for (let i = 0; i < 2; i++) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r + 0.2, r + 0.3, 48), new THREE.MeshBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.6, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(s.x, 0.1, s.z); scene.add(ring); pulses.push({ m: ring, o: i * 0.5 }); closed.push(ring);
   }
-  scene.add(g); closureObjs.push(g);
-  for (const [dx, dz] of [[-0.75, -0.55], [0.7, -0.75], [-0.6, 0.75]]) {
-    const c = new THREE.Group(); c.position.set(T.x + dx, 0.06, S34.z + dz);
+  for (const [dx, dz] of [[-(r + 0.3), -(r + 0.05)], [r + 0.25, -(r + 0.25)], [-(r + 0.1), r + 0.3]]) {
+    const c = new THREE.Group(); c.position.set(s.x + dx, 0.06, s.z + dz);
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 10), lambert(0xff7a26)); cone.position.y = 0.11; cone.castShadow = true; c.add(cone);
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.055, 0.035, 10), lambert(0xffffff)); band.position.y = 0.12; c.add(band);
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.16), lambert(0xff7a26)); base.position.y = 0.01; c.add(base);
-    scene.add(c); closureObjs.push(c);
+    scene.add(c); closed.push(c);
   }
+  closed.forEach(o => (o.visible = false));
+  stationObj[id] = { closed, r };
 }
+
+// ---------- stage API: what the game (and the AI director) can change on the map ----------
+const stage = {
+  closed: new Set(), suspended: new Set(),
+  closeStation(id, on = true) { if (!stationObj[id]) return; on ? this.closed.add(id) : this.closed.delete(id); stationObj[id].closed.forEach(o => (o.visible = on)); },
+  suspendLine(id, on = true) { const m = lineMesh[id]; if (!m) return; on ? this.suspended.add(id) : this.suspended.delete(id); m.on.visible = !on; m.off.visible = on; },
+  reset() { [...this.closed].forEach(id => this.closeStation(id, false)); [...this.suspended].forEach(id => this.suspendLine(id, false)); },
+  // where to anchor a callout for an event target (station or line)
+  anchor(target) {
+    if (ST[target]) return { x: ST[target].x, z: ST[target].z };
+    const l = LINES.find(l => l.id === target);
+    if (l) { const m = Math.floor((l.path.length - 1) / 2), a = l.path[m], b = l.path[m + 1]; return { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2 }; }
+    return null;
+  },
+};
+window.stage = stage;
 
 // ---------- goal glow around the Empire State Building ----------
 function radialTex(inner, outer) {
@@ -482,6 +508,7 @@ goalRing.rotation.x = -Math.PI / 2; goalRing.position.set(GOAL.x, 0.1, GOAL.z); 
 const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffe08a, toneMapped: false }));
 beacon.position.set(GOAL.x, 5.47 * 1.4, GOAL.z); scene.add(beacon);
 goalObjs.push(goalGlow, goalRing, beacon);
+const closureObjs = [];
 
 // ---------- toy trains with big MTA bullets ----------
 function bulletTex(letter, color, ink) {
@@ -494,7 +521,7 @@ function bulletTex(letter, color, ink) {
   x.fillText(letter, 128, 128);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
-const trains = [];
+const trains = [], trainOf = {};
 function train(line, x, z, axis, cars = 2) {
   const g = new THREE.Group();
   const col = new THREE.Color(line.color);
@@ -512,10 +539,10 @@ function train(line, x, z, axis, cars = 2) {
     }
     g.add(car);
   }
-  const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: bulletTex(line.id, '#' + col.getHexString(), line.ink), depthTest: false, toneMapped: false }));
+  const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: bulletTex(line.label, '#' + col.getHexString(), line.ink), depthTest: false, toneMapped: false }));
   badge.scale.setScalar(0.78); badge.position.y = 0.95; badge.renderOrder = 10; g.add(badge);
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.42, 6), lambert(0xffffff)); stem.position.y = 0.6; g.add(stem);
-  g.position.set(x, 0.1, z); if (axis === 'z') g.rotation.y = Math.PI / 2;
+  g.position.set(x, 0.14, z); if (axis === 'z') g.rotation.y = Math.PI / 2;
   scene.add(g); trains.push(g); return g;
 }
 
@@ -548,8 +575,8 @@ const KIDS = {
 };
 const kidA = kid(KIDS.A), kidB = kid(KIDS.B);
 kidA.scale.setScalar(2.5); kidB.scale.setScalar(2.5);
-kidA.position.set(T.x - 0.24, 0.3, T.z + 0.02); kidA.rotation.y = 0.5;
-kidB.position.set(T.x + 0.24, 0.3, T.z + 0.1); kidB.rotation.y = -0.4;
+kidA.position.set(START.x - 0.24, 0.32, START.z + 0.02); kidA.rotation.y = 0.5;
+kidB.position.set(START.x + 0.24, 0.32, START.z + 0.1); kidB.rotation.y = -0.4;
 scene.add(kidA, kidB);
 
 // ---------- traffic and boats ----------
@@ -637,14 +664,40 @@ addEventListener('resize', () => { sizeAll(); placeUI(); if (STILL) composer.ren
 // ---------- HTML layer anchored to the 3D world ----------
 const v = new THREE.Vector3();
 function screen(x, y, z) { v.set(x, y, z).project(camera); return [(v.x + 1) / 2 * W(), (1 - v.y) / 2 * H()]; }
-function put(id, x, y, z) { const el = document.getElementById(id); if (!el) return; const [sx, sy] = screen(x, y, z); el.style.left = sx + 'px'; el.style.top = sy + 'px'; }
+function put(id, x, y, z) { const el = typeof id === 'string' ? document.getElementById(id) : id; if (!el) return; const [sx, sy] = screen(x, y, z); el.style.left = sx + 'px'; el.style.top = sy + 'px'; }
+// station name tags, placed on the side of the puck where no line leaves
+const labels = [];
+const LABEL_SIDE = { pa: 'd', times: 'd' }; // crowded corners, set by hand
+function buildLabels() {
+  const box = document.getElementById('stlabels'); if (!box) return;
+  for (const id in ST) {
+    const s = ST[id], used = new Set();
+    for (const g of SEGS) for (const [px, pz, qx, qz] of [[g.ax, g.az, g.bx, g.bz], [g.bx, g.bz, g.ax, g.az]])
+      if (Math.abs(px - s.x) < 0.01 && Math.abs(pz - s.z) < 0.01) used.add(qx > px ? 'r' : qx < px ? 'l' : qz > pz ? 'd' : 'u');
+    // a line passing straight through also blocks both sides
+    for (const g of SEGS) {
+      if (g.ax === g.bx && Math.abs(g.ax - s.x) < 0.01 && s.z > Math.min(g.az, g.bz) + 0.01 && s.z < Math.max(g.az, g.bz) - 0.01) { used.add('u'); used.add('d'); }
+      if (g.az === g.bz && Math.abs(g.az - s.z) < 0.01 && s.x > Math.min(g.ax, g.bx) + 0.01 && s.x < Math.max(g.ax, g.bx) - 0.01) { used.add('l'); used.add('r'); }
+    }
+    const side = LABEL_SIDE[id] || ['r', 'l', 'd', 'u'].find(k => !used.has(k)) || 'r';
+    const r = stationObj[id].r + 0.3;
+    const el = document.createElement('div'); el.className = 'tag s-' + side; el.dataset.id = id;
+    el.textContent = s.name;
+    const walk = MISSION.exits[id];
+    if (walk && walk <= 4) { const w = document.createElement('small'); w.textContent = `${walk} min walk`; el.append(w); }
+    el._off = { r: [r, 0], l: [-r, 0], d: [0, r], u: [0, -r] }[side];
+    box.appendChild(el); labels.push(el);
+  }
+}
 function placeUI() {
   camera.updateMatrixWorld();
-  put('lbl-times', T.x - 0.75, 0.3, T.z);
-  put('lbl-gc', G.x + 0.75, 0.3, G.z);
-  put('lbl-33', S33.x + 0.75, 0.3, S33.z);
-  put('callout', S34.x - 0.85, 0.3, S34.z);
-  put('bubble', kidA.position.x - 0.1, 1.75, kidA.position.z);
+  for (const el of labels) { const s = ST[el.dataset.id], o = el._off; el.hidden = !!(stage.event && stage.event.target === el.dataset.id); put(el, s.x + o[0], 0.3, s.z + o[1]); }
+  const ev = stage.event && stage.anchor(stage.event.target), co = document.getElementById('callout');
+  if (co) {
+    co.hidden = !ev;
+    if (ev) { const [sx] = screen(ev.x, 0.3, ev.z), right = sx > W() * 0.62; co.classList.toggle('flip', right); put(co, ev.x + (right ? 0.9 : -0.9), 0.3, ev.z); }
+  }
+  const bk = bubbleKid || kidA; put('bubble', bk.position.x - 0.1, 1.75, bk.position.z);
   put('lbl-goal', GOAL.x, 8.0, GOAL.z);
 }
 
@@ -672,15 +725,13 @@ function setScreen(n) {
   tsH.uniforms.band.value = tsV.uniforms.band.value = shot.band;
   tsH.uniforms.amount.value = tsV.uniforms.amount.value = shot.blur;
   const inMission = ['play', 'result'].includes(n);
-  closureObjs.forEach(o => (o.visible = n === 'play'));
-  nOpen.visible = n !== 'play';
   goalObjs.forEach(o => (o.visible = ['briefing', 'play', 'result', 'report'].includes(n)));
   if (n === 'result' || n === 'report') {
     kidA.position.set(GOAL.x - 1.55, 0.06, GOAL.z + 0.95); kidA.rotation.y = 0.5;
     kidB.position.set(GOAL.x - 1.05, 0.06, GOAL.z + 1.05); kidB.rotation.y = -0.2;
   } else {
-    kidA.position.set(T.x - 0.24, 0.3, T.z + 0.02); kidA.rotation.y = 0.5;
-    kidB.position.set(T.x + 0.24, 0.3, T.z + 0.1); kidB.rotation.y = -0.4;
+    kidA.position.set(START.x - 0.24, 0.32, START.z + 0.02); kidA.rotation.y = 0.5;
+    kidB.position.set(START.x + 0.24, 0.32, START.z + 0.1); kidB.rotation.y = -0.4;
   }
   placeUI();
   if (STILL) composer.render();
@@ -698,12 +749,45 @@ function thumb(el, t, pos) {
   [...closureObjs, ...goalObjs].forEach((o, i) => (o.visible = keep[i]));
 }
 
+// ---------- the pair rides their plan to the goal ----------
+let trip = null, bubbleKid = null;
+function legPoints(leg) {
+  const a = ST[leg.from], b = ST[leg.to], l = LINES.find(x => x.id === leg.line);
+  if (!a || !b) return [];
+  if (!l) return [[b.x, b.z]];
+  const i = l.path.findIndex(p => p[0] === a.x && p[1] === a.z), j = l.path.findIndex(p => p[0] === b.x && p[1] === b.z);
+  if (i < 0 || j < 0) return [[b.x, b.z]];
+  const out = []; for (let k = i; k !== j; k += Math.sign(j - i)) out.push(l.path[k + Math.sign(j - i)]);
+  return out;
+}
+function travel(legs) {
+  const pts = []; for (const leg of legs) pts.push(...legPoints(leg));
+  const end = pts.length ? pts[pts.length - 1] : [START.x, START.z];
+  pts.push([end[0], GOAL.z + 0.95], [GOAL.x - 1.3, GOAL.z + 0.95]);
+  return new Promise(res => {
+    if (STILL) { kidA.position.set(GOAL.x - 1.55, 0.06, GOAL.z + 0.95); kidB.position.set(GOAL.x - 1.05, 0.06, GOAL.z + 1.05); return res(); }
+    trip = { pts, i: 0, pos: new THREE.Vector2(kidA.position.x + 0.24, kidA.position.z), res };
+  });
+}
+function stepTrip(dt) {
+  if (!trip) return;
+  const [tx, tz] = trip.pts[trip.i], d = new THREE.Vector2(tx - trip.pos.x, tz - trip.pos.y), len = d.length(), sp = 4.2 * dt;
+  if (len <= sp) { trip.pos.set(tx, tz); if (++trip.i >= trip.pts.length) { const r = trip.res; trip = null; setTimeout(r, 900); return; } }
+  else trip.pos.add(d.multiplyScalar(sp / len));
+  const ang = Math.atan2(d.x, d.y);
+  kidA.position.set(trip.pos.x - 0.24, 0.06 + Math.abs(Math.sin(performance.now() / 90)) * 0.05, trip.pos.y);
+  kidB.position.set(trip.pos.x + 0.24, 0.06 + Math.abs(Math.cos(performance.now() / 90)) * 0.05, trip.pos.y + 0.08);
+  kidA.rotation.y = kidB.rotation.y = ang;
+}
+
 // ---------- loop ----------
 const clock = new THREE.Clock();
 function tick() {
   const t = clock.getElapsedTime(), dt = Math.min(clock.getDelta(), 0.05);
   for (const p of pulses) { const k = ((t * 0.6 + p.o) % 1); p.m.scale.setScalar(1 + k * 0.9); p.m.material.opacity = 0.65 * (1 - k); }
   goalGlow.material.opacity = 0.8 + Math.sin(t * 2) * 0.2;
+  stepTrip(Math.min(t - (tick.last || t), 0.05)); tick.last = t;
+  if (screenName === 'play') placeUI();
   if (shot === SHOTS.title || shot === SHOTS.menu) { orbit = Math.sin(t * 0.06) * 8; placeCamera(); }
   kidA.position.y = 0.3 + Math.abs(Math.sin(t * 3)) * 0.02;
   for (const c of cars) {
@@ -719,10 +803,14 @@ function tick() {
 (async function start() {
   await document.fonts.ready;
   await Promise.all(['800 40px Nunito', '600 20px Fredoka'].map(f => document.fonts.load(f)));
-  const nline = LINES[0], sline = LINES[1], sixline = LINES[2];
-  train(nline, T.x, 0.7, 'z');            // N train stuck before the closure
-  train(sline, 0.9, T.z, 'x');            // shuttle between Times Sq and Grand Central
-  train(sixline, G.x, 1.6, 'z');          // 6 train on Park Ave
+  // one toy train per line, parked on its longest stretch
+  for (const l of LINES) {
+    let best = null;
+    for (let k = 0; k < l.path.length - 1; k++) { const [ax, az] = l.path[k], [bx, bz] = l.path[k + 1], len = Math.hypot(bx - ax, bz - az); if (!best || len > best.len) best = { ax, az, bx, bz, len }; }
+    const t = 0.42, x = best.ax + (best.bx - best.ax) * t, z = best.az + (best.bz - best.az) * t;
+    trainOf[l.id] = train(l, x, z, best.ax === best.bx ? 'z' : 'x');
+  }
+  buildLabels();
   portrait(KIDS.B, document.getElementById('face-B'));
   portrait(KIDS.A, document.getElementById('face-A'));
   const th = id => document.getElementById(id);
@@ -733,6 +821,29 @@ function tick() {
   }
   for (const id of ['face-B2', 'face-B3', 'face-B4', 'face-B5']) if (th(id)) th(id).src = th('face-B').src;
   for (const id of ['face-A2', 'face-A3', 'face-A4', 'face-A5']) if (th(id)) th(id).src = th('face-A').src;
-  setScreen(location.hash.slice(1) || 'title');
-  if (STILL) { composer.render(); window.__ready = true; } else tick();
+  // ---------- game ----------
+  const q = new URLSearchParams(location.search);
+  let online = false;
+  if (!STILL) try { const ac = new AbortController(); setTimeout(() => ac.abort(), 1500); const r = await fetch('/api/director', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' }, signal: ac.signal }); online = r.status === 401 || r.status === 400; } catch { online = false; }
+  const game = createGame({
+    stage, offline: !online, placeUI, travel,
+    code: () => (document.querySelector('#class-code')?.value || 'team6').trim(),
+    setBubbleWho: w => (bubbleKid = w === 'B' ? kidB : kidA),
+  });
+  window.game = game;
+  let started = false;
+  const boot = async () => {
+    const want = STILL && +(q.get('demo') || 0) > 0;
+    if (started || (screenName !== 'play' && !want)) return; started = true;
+    game.setupTyping();
+    const mic = online && !q.has('typing') && (await game.setupMic());
+    game.start({ demo: !mic && !q.has('typing'), instant: STILL ? +(q.get('demo') || 0) : 0 });
+  };
+  addEventListener('hashchange', boot);
+  const first = location.hash.slice(1) || 'title';
+  setScreen(first);
+  const done = STILL && ['result', 'report'].includes(first) ? new Promise(r => { addEventListener('game:finished', r, { once: true }); setTimeout(r, 15000); }) : null;
+  await boot();
+  if (done) { await done; if (location.hash.slice(1) !== first) location.hash = first; setScreen(first); }
+  if (STILL) { placeUI(); composer.render(); window.__ready = true; } else tick();
 })();
