@@ -60,11 +60,14 @@ const seatR = rng(5);
 for (const t of [qTrain, nTrain, rTrain, wTrain]) t.userData.cars.forEach((c, ci) => {
   for (let k = 0; k < 4; k++) {
     const p = person({ jacket: [0x6a8caf, 0x9c6b5a, 0x5b7a5e, 0xb48a4a, 0x7d6aa3, 0xc06b8a][Math.floor(seatR() * 6)], hair: 0x2a221e, bag: false });
-    const s = seatR() < 0.5 ? -1 : 1; p.position.set(-6 + seatR() * 12, 0.15, s * (CAR.W / 2 - 0.42)); p.rotation.y = s > 0 ? Math.PI : 0;
+    const s = seatR() < 0.5 ? -1 : 1; const bay = [[-4.85, -3.05], [-0.95, 0.95], [3.05, 4.85]][Math.floor(seatR() * 3)]; p.position.set(bay[0] + seatR() * (bay[1] - bay[0]), 0.15, s * (CAR.W / 2 - 0.42));   // on a bench, never in a doorway p.rotation.y = s > 0 ? Math.PI : 0;
     const P = p.userData.parts; P.legL.rotation.x = P.legR.rotation.x = -1.45; p.userData.seated = true; c.add(p);
   }
 });
 
+const hrTrain = train({ route: 'R', dest: 'Bay Ridge–95 St', sub: 'Local', cars: 5, stops: { list: RUN_R.list, next: 2 } });
+hrTrain.position.set(-13.6 + 2.0, 0, L.trk.dtLocal); hrTrain.visible = false; heraldSc.add(hrTrain);
+hrTrain.remove(hrTrain.userData.head, hrTrain.userData.head.target); hrTrain.userData.cars.forEach((c, i) => { if (i !== 2) c.traverse(o => { if (o.isPointLight) o.parent.remove(o); }); });
 // at Herald Sq: the same Q stopped with its doors open, the players, and Emma waiting on the corner
 const hTrain = train({ route: 'Q', dest: 'Coney Island', sub: 'Express', cars: 5, stops: { list: RUN.list, next: 2 } });
 hTrain.position.set(-13.6 - 0 + 2.0, 0, L.trk.dtExpress); clipTrain(hTrain); heraldSc.add(hTrain);
@@ -301,6 +304,7 @@ const SHOT = {
   platWide: { pos: [-6.5, 3.4, 13.5], look: [-12.5, 1.7, -2.5], fov: 36, explore: { minDist: 3, maxDist: 26, maxPolar: 1.62, box: box3([-25, 0, -14], [25, 4.2, 5]), cam: [[-25, 0.5, -2.2], [25, 3.9, 20]] } },
   platPOV:  { pos: [-11.4, 2.15, 3.6], look: [-14.6, 1.8, -4.2], fov: 42, explore: { minDist: 2, maxDist: 20, maxPolar: 1.62, box: box3([-25, 0, -14], [25, 4.2, 5]), cam: [[-25, 0.5, -2.2], [25, 3.9, 20]] } },
   board:    { pos: [-12.6, 1.9, 0.9], look: [-13.6, 1.5, -3.2], fov: 44 },
+  hsOutR:   { pos: [-9.6, 2.35, -1.9], look: [-13.6, 1.5, 3.2], fov: 46 },
   hsOut:    { pos: [-10.6, 2.3, 4.6], look: [-14.2, 1.5, -2.6], fov: 42 },
   hsExits:  { pos: [-16.8, 2.2, 9.6], look: [-16.8, 2.8, 0.5], fov: 50, explore: { minDist: 2, maxDist: 24, maxPolar: 1.62, box: box3([-25, 0, -14], [25, 4.2, 5]), cam: [[-25, 0.5, -2.2], [25, 3.9, 20]] } },
   hsUp:     { pos: [-4.5, 4.8, 13], look: [-4.5, 3.6, 0], fov: 40 },
@@ -344,8 +348,13 @@ const turnstile = (U, lane, kid, dir = 1) => new Promise(res => {
 function setClock(rows) { SU.rows.length = 0; SU.rows.push(...rows); SU.drawClock(0); }
 
 // =================== the trip ===================
+// a few people in the crowd walk back and forth, so the station is not frozen
+async function stroll(p, a, b, sp, id, pause = 1.5) { p.position.set(...a); for (;;) { await walkPath(p, [b], sp); if (!alive(id)) return; await wait(pause); await walkPath(p, [a], sp); if (!alive(id)) return; await wait(pause + 1); } }
 async function run() {
   const id = newRun(); const ok = () => alive(id);
+  for (const [U, k] of [[SU, 0], [HU, 0.6]]) {
+    stroll(U.extras[11], [-12.5, MZ, -5.2], [1.2, MZ, -5.6], 1.0, id, 1.5 + k); stroll(U.extras[14], [-24, SY, 3.6], [4, SY, 3.9], 1.1, id, 2 + k); stroll(U.extras[4], [18.5, 0, -1.3], [9.5, 0, 1.2], 0.9, id, 4 + k);
+  }
   setExplore(false); toggleMap(false);
   ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'hintb', 'doors', 'title', 'setup', 'result', 'report'].forEach(k => vis(k, false));
   $('wipe').style.opacity = 0; $('dip').style.opacity = 0; $('dwl').style.display = $('dwr').style.display = 'none';
@@ -502,9 +511,8 @@ async function run() {
   } else {
     const b = await dip('5 minutes later'); addMin(5); setClock([{ r: 'R', d: 'Bay Ridge–95 St', m: 0 }, { r: 'N', d: 'Coney Island', m: 2 }, { r: 'Q', d: 'Coney Island', m: 7, late: true }]);
     kA.position.set(-13.6, 0, 0.9); kB.position.set(-14.5, 0, 0.8); kA.rotation.y = kB.rotation.y = 0; setShot(SHOT.platLocal);
-    await b(); rumble(6.5);
     const stopX = -13.6 - rTrain.userData.cars[2].position.x - (-2.0);
-    await arrive(rTrain, stopX, 6.5); if (!ok()) return;
+    rumble(6.5); const arr = arrive(rTrain, stopX, 6.5); await wait(1.6); await b(); await arr; if (!ok()) return;
     await wait(0.4); chime(); await doors(rTrain, -1, true, 1.4);
     const dX = doorX(rTrain, 2, 1);
     await Promise.all([walkPath(kA, [[dX + 0.2, 0, 2.0], [dX + 0.2, 0, 3.6]], 1.4), wait(0.35).then(() => walkPath(kB, [[dX - 0.3, 0, 2.0], [dX - 0.3, 0, 3.5]], 1.4))]);
@@ -558,16 +566,17 @@ async function run() {
   }
 
   // ---------- 6. Herald Sq: pick the exit, up to the street ----------
-  const onTrain = off && route === 'Q';
-  hTrain.visible = onTrain;
-  show(heraldSc); setStage('station'); setShot(SHOT.hsOut); trip(6); if (onTrain) doors(hTrain, 1, true, 0.01);
+  const onTrain = off && route === 'Q', onR = off && route === 'R';
+  hTrain.visible = onTrain; hrTrain.visible = onR; hrTrain.position.x = -13.6 + 2.0;
+  show(heraldSc); setStage('station'); setShot(onR ? SHOT.hsOutR : SHOT.hsOut); trip(6); if (onTrain) doors(hTrain, 1, true, 0.01); if (onR) doors(hrTrain, -1, true, 0.01);
   const hx = doorX(hTrain, 2, 1);
-  hA.position.set(hx + 0.2, 0, onTrain ? -3.5 : -1.2); hB.position.set(hx - 0.3, 0, onTrain ? -3.7 : -1.4); hA.rotation.y = hB.rotation.y = 0;
+  hA.position.set(hx + 0.2, 0, onTrain ? -3.5 : onR ? 3.5 : -1.2); hB.position.set(hx - 0.3, 0, onTrain ? -3.7 : onR ? 3.7 : -1.4); hA.rotation.y = hB.rotation.y = onR ? Math.PI : 0;
   emma.position.set(21.4, SY, 2.4); emma.rotation.y = -Math.PI / 2;
   if (off) await doorWipe(false, 0.6); else await wipe(false, W() / 2, H() / 2, 0.6);
-  await Promise.all([walkPath(hA, [[hx + 0.2, 0, -1.2], [-13.9, 0, 0.3]], 1.4, { face: 0 }), wait(0.3).then(() => walkPath(hB, [[hx - 0.3, 0, -1.4], [-12.9, 0, 0.1]], 1.4, { face: 0 }))]);
+  await Promise.all([walkPath(hA, [[hx + 0.2, 0, onR ? 1.3 : -1.2], [-13.9, 0, 0.3]], 1.4, { face: 0 }), wait(0.3).then(() => walkPath(hB, [[hx - 0.3, 0, onR ? 1.5 : -1.4], [-12.9, 0, 0.1]], 1.4, { face: 0 }))]);
   if (!ok()) return;
   if (onTrain) doors(hTrain, 1, false, 1.4).then(() => depart(hTrain, 90, 7));
+  if (onR) { await doors(hrTrain, -1, false, 1.2); depart(hrTrain, 90, 5).then(() => (hrTrain.visible = false)); await wait(3.4); if (!ok()) return; }   // the local pulls out before the camera looks across its track
   await camTo(SHOT.hsExits, 1.8);
   const ex = await ask(D.exit); if (!ok()) return;
   vis('dock', false);

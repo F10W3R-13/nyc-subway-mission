@@ -34,7 +34,7 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
     tileM: mat(0xffffff, { map: subwayTile([10, 2]), roughness: 0.35 }),
     tileX: mat(0xffffff, { map: subwayTile([0.55, 1.1]), roughness: 0.35 }),
     floor: mat(0xffffff, { map: speckle('#b4b0a8', [10, 2], 2600, 3), roughness: 0.85 }),
-    mezzFloor: mat(0xffffff, { map: speckle('#c9c1b3', [8, 6], 2600, 5, ['rgba(120,90,60,.12)', 'rgba(255,255,255,.15)', 'rgba(60,60,60,.08)']), roughness: 0.6 }),
+    mezzFloor: mat(0xffffff, { map: speckle('#aea698', [8, 6], 2600, 5, ['rgba(120,90,60,.12)', 'rgba(255,255,255,.15)', 'rgba(60,60,60,.08)']), roughness: 0.6 }),
     side: mat(0xffffff, { map: speckle('#8d8b86', [4, 4], 900, 9), roughness: 0.9 }),
     edge: mat(0xffffff, { map: tactile([90, 1]), roughness: 0.7 }),
     rubbing: mat(0xe9e5dc, { roughness: 0.7 }),
@@ -89,6 +89,7 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
   M.cut.map.repeat.set(1, 1);
   gridFace((x, y) => !padded.some(r => inR(r, x, y)), M.cut, L.front);
   gridFace((x, y) => padded.some(r => inR(r, x, y)) && !rooms.some(r => inR(r, x, y)), M.lining, L.front + 0.003);
+  { const bw = new THREE.Mesh(new THREE.PlaneGeometry(L.x1 - L.x0, L.platCeil - L.railTop + 0.6), mat(0x2a2c31, { roughness: 0.9 })); bw.rotation.y = Math.PI; bw.position.set(0, (L.platCeil + L.railTop - 0.6) / 2, L.front - 0.02); add(bw); }   // faces inward: invisible from the open front
   // sides and bottom of the block
   const depth = L.front - L.back + 2.3;
   add(box(0.2, L.mezzCeil + 3.4, depth, M.side, L.x0 - 2, (L.mezzCeil - 3.4) / 2, L.front - depth / 2, { cast: false }));
@@ -195,10 +196,11 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
     g.add(instanced(new THREE.BoxGeometry(0.06, 0.03, w), mat(0xf0bf16, { roughness: 0.6 }), steps.map(s => ({ p: [s.p[0] - tread / 2 + 0.03, s.p[1] + 0.06, z] }))));
     for (const s of [-1, 1]) {
       const pz = z + s * (w / 2 + 0.08);
-      const pp = new THREE.Shape(); pp.moveTo(bot - 0.3 * dir, yBot); pp.lineTo(bot - 0.3 * dir, yBot + 1.0); pp.lineTo(top, yTop + 1.0); pp.lineTo(top, yBot); pp.closePath();
+      const pp = new THREE.Shape(); pp.moveTo(bot - 0.3 * dir, yBot); const ph = s > 0 ? 0.26 : 1.0; pp.lineTo(bot - 0.3 * dir, yBot + ph); pp.lineTo(top, yTop + ph); pp.lineTo(top, yBot); pp.closePath();
       const par = new THREE.Mesh(new THREE.ExtrudeGeometry(pp, { depth: 0.16, bevelEnabled: false }), wallMat); par.position.z = pz - 0.08; par.castShadow = true; par.receiveShadow = true; g.add(par);
       const len = Math.hypot(run, rise) + 0.3, rail = cyl(0.03, 0.03, len, M.steel, 8);
       rail.rotation.z = Math.atan2(rise, run) - Math.PI / 2 * Math.sign(run) * 0 - Math.PI / 2; rail.position.set((top + bot) / 2, (yTop + yBot) / 2 + 1.08, pz); g.add(rail);
+      if (s > 0) { const bal = []; for (let i = 0; i <= 6; i++) { const f = i / 6; bal.push({ p: [bot + run * f, yBot + rise * f + 0.67, pz] }); } g.add(instanced(new THREE.BoxGeometry(0.035, 0.82, 0.035), M.steel, bal)); }
     }
     return g;
   }
@@ -301,6 +303,14 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
       for (let k = 0; k < 3; k++) { const pivot = new THREE.Group(); pivot.rotation.y = k * Math.PI * 2 / 3; const arm = cyl(0.024, 0.024, 0.6, M.steel, 10); arm.rotation.x = -Math.PI / 4; arm.position.set(0, 0.3 * Math.SQRT1_2 + 0.03, -0.3 * Math.SQRT1_2 - 0.03); const cap = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), M.steel); cap.position.y = 0.3; arm.add(cap); pivot.add(arm); spin.add(pivot); }
       rotors.push({ rotor: spin, z: z + 0.66, x: L.gates - 0.05, turns: 0 });
     }
+  });
+  // finish: a tactile strip before the gates, a dark base band and framed posters on the back wall
+  add(box(0.4, 0.015, 11.4, mat(0xe9b91d, { roughness: 0.7 }), L.gates + 1.35, L.mezz + 0.008, -1.9, { cast: false }));
+  add(box(L.mx1 - L.mx0, 0.4, 0.05, mat(0x5b3a32, { roughness: 0.6 }), (L.mx0 + L.mx1) / 2, L.mezz + 0.2, L.back + 0.03, { cast: false }));
+  add(box(L.mx1 - L.mx0, 0.08, 0.05, mat(0x8a2f25, { roughness: 0.5 }), (L.mx0 + L.mx1) / 2, L.mezz + 2.75, L.back + 0.03, { cast: false }));
+  [[-11.5, ['#2f6fd0', '#7fd0c0']], [-7.6, ['#f2a23a', '#e8523f']], [-3.7, ['#6d4bc4', '#e86aa8']], [0.2, ['#2aa56b', '#f0d24a']]].forEach(([px, [c1, c2]], i) => {
+    const t = canvasTex(256, 360, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, c1); g.addColorStop(1, c2); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(255,255,255,.9)'; x.beginPath(); x.arc(w * (0.3 + 0.1 * i), h * 0.36, 52, 0, 7); x.fill(); x.fillRect(34, h - 120, w - 68, 20); x.fillRect(34, h - 84, w - 130, 14); });
+    add(box(1.5, 2.06, 0.05, M.black, px, L.mezz + 1.6, L.back + 0.04, { cast: false })); const f = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 1.92), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, color: 0xcfcfcf })); f.position.set(px, L.mezz + 1.6, L.back + 0.07); add(f);
   });
   // fences from the turnstiles to the walls
   for (const [z0, z1] of [[L.back, gateZ[0] - 0.2], [gateZ[gateZ.length - 1] + 0.2, L.front - 0.1]]) {
