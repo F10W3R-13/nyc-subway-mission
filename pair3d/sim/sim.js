@@ -134,7 +134,7 @@ const nm = w => talk.names[w];
 
 // =================== UI ===================
 const STEPS = ['Map', 'Entrance', 'Gate', 'Platform', 'Train', 'Exit'];
-function trip(n) { [...$('trip').querySelectorAll('span')].forEach((s, i) => (s.className = i < n - 1 ? 'done' : i === n - 1 ? 'now' : '')); }
+function trip(n) { G.step = n; [...$('trip').querySelectorAll('span')].forEach((s, i) => (s.className = i < n - 1 ? 'done' : i === n - 1 ? 'now' : '')); }
 function objective(d) {
   if (!d) { vis('obj', false); return; }
   $('objn').textContent = `Step ${d.step} of 6 · talk and decide together`; $('objt').textContent = d.title; vis('obj', true);
@@ -143,7 +143,7 @@ function objective(d) {
 function addMin(n, penalty = false) {
   const a = G.min; G.min += n;
   if (penalty) { $('time').classList.add('bump'); wait(1.6).then(() => $('time').classList.remove('bump')); }
-  if (!G.lateSent && G.min >= MISSION.dueMin - 4 && G.playing) { G.lateSent = true; wait(1.2).then(() => emmaSays(EMMA.late5)); }
+  if (!G.lateSent && G.min >= MISSION.dueMin - 6 && G.playing && G.step < 6) { G.lateSent = true; wait(1.2).then(() => emmaSays(EMMA.late5)); }
   return tween(Math.min(1.4, 0.25 + n * 0.1), k => ($('time').textContent = $('phonet').textContent = fmt(a + n * k)), k => k);
 }
 // Emma texts: the mission, and her reactions when the plan goes wrong
@@ -559,7 +559,7 @@ function showResult() {
 $('again').onclick = () => { vis('result', false); toTitle(); };
 $('full').onclick = async () => {
   $('repin').innerHTML = '<h2>Writing your feedback…</h2><p class="sub">The coach is reading what you said.</p>'; vis('result', false); vis('report', true);
-  const payload = { code: CODE(), mission: { id: MISSION.id, goal: MISSION.goal }, names: talk.names, turns: talk.turns.map(t => ({ who: t.who, text: t.text, t: t.t })), steps: G.steps.slice(0, 5), events: G.events, seconds: G.seconds || 0 };
+  const payload = { code: CODE(), mission: { id: MISSION.id, goal: MISSION.goal }, names: talk.names, turns: talk.turns.map(t => ({ who: t.who, text: t.text, t: t.t })), steps: [1, 2, 3, 4, 5].map(n => [...G.steps].reverse().find(x => x.n === n)).filter(Boolean), events: G.events, seconds: G.seconds || 0 };
   const rep = await askReport(payload, CODE() ? {} : { fetch: async () => ({ ok: false }) });
   const pl = w => { const p = rep.players[w] || { good: [], next: {} }; return `<section class="${w.toLowerCase()}"><h3><i></i>${esc(nm(w))}</h3><h5>What went well</h5><ul>${(p.good || []).map(g => `<li>${esc(g)}</li>`).join('')}</ul><h5>Try next time</h5><p>${esc((p.next && p.next.text) || '')}</p>${p.next && p.next.example ? `<p><q>“${esc(p.next.example)}”</q></p>` : ''}${p.next && p.next.ko ? `<p class="ko">${esc(p.next.ko)}</p>` : ''}</section>`; };
   const scenes = []; for (const t of talk.turns) { const title = (D[t.scene] && D[t.scene].title) || ''; if (!scenes.length || scenes[scenes.length - 1].title !== title) scenes.push({ title, turns: [] }); scenes[scenes.length - 1].turns.push(t); }
@@ -580,8 +580,9 @@ function toTitle() {
   newRun(); stopMic(); G.playing = false;
   ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'hintb', 'doors', 'setup', 'result', 'report', 'top'].forEach(k => vis(k, false));
   $('dip').style.opacity = 0; $('wipe').style.opacity = 0;
-  show(mapScene); setStage('title'); MS.setFold(1, 0.25); setShot({ pos: [5.5, 7.5, 12.5], look: [-3.2, 0.6, 0.5], fov: 30 });
-  titleDrift?.(); const t0 = clock.t; titleDrift = onTick(() => { if (document.body.dataset.stage !== 'title') return; const a = (clock.t - t0) * 0.05; cam.pos.set(5.5 + Math.sin(a) * 1.2, 7.5, 12.5 + Math.cos(a) * 0.6); });
+  show(mapScene); setStage('title'); MS.setFold(0, 0); const tp = MS.tW; setShot({ pos: [tp.x + 6.2, 4.2, tp.z + 7.2], look: [tp.x - 2.6, 0.2, tp.z - 0.6], fov: 30 });
+  MS.pawns.forEach((p, i) => p.position.set(tp.x + (i ? 0.95 : 0.4), 0.03, tp.z + 0.75));
+  titleDrift?.(); const t0 = clock.t; titleDrift = onTick(() => { if (document.body.dataset.stage !== 'title') return; const a = (clock.t - t0) * 0.05; cam.pos.set(tp.x + 6.2 + Math.sin(a) * 0.9, 4.2, tp.z + 7.2 + Math.cos(a) * 0.5); });
   vis('title', true);
 }
 let inputMode = 'keys';

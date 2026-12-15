@@ -9,6 +9,7 @@ let n = 0; const ok = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
 
 ok('one player alone never decides', () => { const r = ruleScene(D.stairs, T([['A', 'I think it is downtown.'], ['A', 'Downtown, let\'s go.']])); assert.equal(r.choice, 'downtown'); assert.equal(r.agreed, false); });
 ok('proposal + partner agrees', () => { const r = ruleScene(D.stairs, T([['B', 'Which way is 34th Street?'], ['A', 'The numbers go down, so downtown.'], ['B', 'Okay, let\'s go.']])); assert.deepEqual([r.choice, r.agreed, r.proposer], ['downtown', true, 'A']); });
+ok('asking about an option is not proposing it', () => { const r = ruleScene(D.train, T([['B', 'Does the Q stop at 34th Street?'], ['A', 'Yes.']])); assert.equal(r.choice, null); assert.equal(ruleScene(D.train, T([['B', 'How about the Q?'], ['A', 'Yes.']])).agreed, true); });
 ok('a question is not agreement', () => { const r = ruleScene(D.stairs, T([['A', 'Let\'s go uptown.'], ['B', 'Uptown?']])); assert.equal(r.agreed, false); });
 ok('wrong choices are accepted', () => { const r = ruleScene(D.stairs, T([['A', 'Maybe uptown?'], ['B', 'Okay, let\'s try uptown.']])); assert.deepEqual([r.choice, r.agreed], ['uptown', true]); });
 ok('changing their mind', () => { const r = ruleScene(D.stairs, T([['A', 'Uptown.'], ['B', 'No, I think downtown.'], ['A', 'You\'re right.']])); assert.deepEqual([r.choice, r.agreed, r.proposer], ['downtown', true, 'B']); });

@@ -8,6 +8,7 @@
 
 const AGREE = /\b(sounds good|let'?s (go|do|take|try|get|use)|good idea|great idea|i agree|agreed|okay|ok|yes|yeah|yep|sure|right|perfect|deal|i think so|me too|you'?re right|that'?s right|why not|fine)\b/i;
 const DISAGREE = /\b(no|not|n'?t|wait|wrong|i don'?t think|are you sure|really)\b/i;
+const SUGGEST = /\b(how about|what about|why (don'?t|not)|shall we|should we (take|go|use|try|get)|can we (take|go|use|try)|let'?s|maybe|i think|i guess)\b/i;
 const QUESTION = /\?\s*$|^(where|which|what|how|why|who|can|could|should|do|does|did|is|are|was|will|would)\b/i;
 
 // which options does this sentence name? a negated mention ("not uptown", "isn't the express") does not count
@@ -38,8 +39,11 @@ export function ruleScene(d, turns) {
   let choice = null, proposer = null, agreed = false;
   for (const t of turns) {
     if (t.who !== 'A' && t.who !== 'B') continue;
-    const ids = named(t.text, d);
+    let ids = named(t.text, d);
     const isQ = QUESTION.test(t.text.trim());
+    // "Does the Q stop there?" asks about an option; "How about the Q?" proposes it
+    const asksOnly = isQ && !SUGGEST.test(t.text) && !(choice && ids.length === 1 && ids[0] === choice);
+    if (asksOnly && !d.light) ids = [];
     if (ids.length === 1) {
       const id = ids[0];
       // a light beat: once both have spoken, naming what to do is enough

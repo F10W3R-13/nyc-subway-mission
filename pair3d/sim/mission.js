@@ -114,7 +114,7 @@ export const D = {
     question: 'The Q is delayed. What now?',
     options: [
       { id: 'r', label: 'take the R local instead', keys: ['r', 'local'], re: /\br\b(?! w)|\bare train\b|\bour train\b|local|other (train|one)|(5|five) min|change/i },
-      { id: 'q', label: 'wait for the Q', keys: ['q', 'wait'], re: /\bwait\b|\bq\b|\bqueue\b|express|(12|twelve) min/i },
+      { id: 'q', label: 'wait for the Q', keys: ['q', 'wait'], re: /\bwait\b|(take|get|ride|keep|want|still) (on )?the (q|express)\b|stay here/i },
     ],
     frames: { A: ['Oh no! What should we ___?', 'How long is the ___ now?'], B: ['Does the ___ also stop at 34th Street?', 'Why don\'t we take the ___ instead?'] },
     demo: {
