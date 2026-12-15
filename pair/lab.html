@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>화자분리 점검 · Speaking Missions</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/shell.css">
+<style>
+.wrap{max-width:880px;margin:0 auto;padding:var(--s5) var(--s5) var(--s7)}
+h1{margin:0;font-size:26px;letter-spacing:-.02em}
+.intro{margin:var(--s2) 0 var(--s5);color:var(--ink-2);max-width:68ch}
+.grid{display:grid;gap:var(--s4)}
+.row{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center}
+.row label{font-size:14px;font-weight:600}
+.row input[type=text],.row select{font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line-2);border-radius:var(--r-s);background:var(--card)}
+.seg{display:inline-flex;border:1px solid var(--line-2);border-radius:999px;padding:3px;background:var(--bg)}
+.seg label{font-weight:500;padding:5px 12px;border-radius:999px;cursor:pointer;font-size:14px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:var(--card);box-shadow:0 1px 2px rgba(20,24,32,.1);font-weight:600}
+.status{font-size:14px;color:var(--muted);min-height:1.5em}
+.status.err{color:var(--no)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--s3)}
+.stat{border:1px solid var(--line);border-radius:var(--r-s);padding:var(--s3)}
+.stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--muted)}
+.turns{display:grid;gap:var(--s2)}
+.turn{display:grid;grid-template-columns:auto 1fr auto;gap:var(--s3);align-items:start;border:1px solid var(--line);border-radius:var(--r-s);padding:var(--s3)}
+.turn.partial{opacity:.6;border-style:dashed}
+.who{min-width:64px;text-align:center;border-radius:999px;padding:3px 8px;font-size:13px;font-weight:600;color:#fff;background:#8a909a}
+.who.s0{background:#e8553e}.who.s1{background:#2f6fde}.who.out{background:#6a707a}.who.pending{background:#c9ccd2;color:var(--ink)}
+.txt{font-size:16px;line-height:1.45}
+.txt small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.grade{display:flex;gap:6px}
+.grade button{border:1px solid var(--line-2);background:var(--card);border-radius:var(--r-s);padding:4px 10px;cursor:pointer;font-size:14px}
+.grade button[aria-pressed=true].ok{background:var(--okbg);border-color:var(--okline);color:var(--ok);font-weight:600}
+.grade button[aria-pressed=true].no{background:var(--nobg);border-color:var(--noline);color:var(--no);font-weight:600}
+audio{width:100%}
+@media (max-width:560px){.wrap{padding:var(--s4)}.turn{grid-template-columns:auto 1fr}.grade{grid-column:1/-1;justify-content:flex-end}}
+</style></head><body>
+<header class="top"><div class="in"><a class="brand" href="/">Speaking Missions</a><span class="muted">화자분리 점검 (팀 전용)</span></div></header>
+<main class="wrap">
+  <h1>화자분리 점검</h1>
+  <p class="intro">두 사람이 미션 대화를 하면 AssemblyAI가 누가 말했는지 실시간으로 나눠요. 녹음만 먼저 해 두고 같은 녹음을 설정을 바꿔 여러 번 돌려 볼 수 있어요. 끝나면 줄마다 화자가 맞았는지 눌러서 정확도를 재요.</p>
+
+  <section class="panel grid">
+    <div class="row"><label for="code">반 코드</label><input type="text" id="code" autocomplete="off" placeholder="선생님이 알려 준 코드" style="width:180px"></div>
+    <div class="row"><label>소리</label>
+      <span class="seg"><label><input type="radio" name="src" value="mic" checked>마이크</label><label><input type="radio" name="src" value="file">녹음 파일</label></span>
+      <input type="file" id="file" accept="audio/*,video/webm" hidden>
+    </div>
+    <div class="row"><label for="max">화자 상한</label>
+      <select id="max"><option value="2">2명</option><option value="3">3명</option><option value="">제한 없음</option></select>
+      <span class="muted">2명이면 옆 사람 목소리가 A나 B에 섞일 수 있고, 3명이면 따로 잡힐 수 있어요.</span>
+    </div>
+    <div class="row">
+      <button class="btn" id="go" type="button">인식 시작</button>
+      <button class="btn ghost" id="rec" type="button">녹음만 하기</button>
+      <button class="btn ghost" id="stop" type="button" disabled>정지</button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+    <div id="saved" hidden><audio id="player" controls></audio><div class="row" style="margin-top:8px"><a class="btn ghost small" id="dl" download>녹음 파일 저장</a><span class="muted">저장한 파일을 "녹음 파일"로 다시 돌릴 수 있어요.</span></div></div>
+  </section>
+
+  <section class="panel">
+    <div class="ph"><h2>결과</h2><button class="btn ghost small" id="export" type="button">결과 JSON 저장</button></div>
+    <div class="stats">
+      <div class="stat"><b id="sTurns">0</b><span>끝난 턴</span></div>
+      <div class="stat"><b id="sAcc">–</b><span>화자 정확도 (채점한 턴)</span></div>
+      <div class="stat"><b id="sPend">–</b><span>화자 보류(PENDING)</span></div>
+      <div class="stat"><b id="sLab">–</b><span>잡힌 화자</span></div>
+      <div class="stat"><b id="sLat">–</b><span>평균 자막 지연</span></div>
+    </div>
+  </section>
+
+  <section class="panel"><div class="ph"><h2>대화</h2><span class="muted">처음 말한 사람 = 학생 1, 두 번째 = 학생 2, 그 밖 = 외부</span></div>
+    <div class="turns" id="turns"><p class="muted" id="empty">아직 대화가 없어요.</p></div>
+  </section>
+</main>
+<script src="/pair/stt.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const qs = new URLSearchParams(location.search);
+// Test hooks: a local mock server only.
+const testWs = /^ws:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(qs.get("ws") || "") ? qs.get("ws") : null;
+
+let session = null, recorder = null, chunks = [], turns = new Map(), roles = [], grades = {}, run = null;
+try { $("code").value = localStorage.getItem("classCode") || ""; } catch {}
+$("code").addEventListener("input", () => { try { localStorage.setItem("classCode", $("code").value.trim()); } catch {} });
+document.querySelectorAll('input[name=src]').forEach(r => r.addEventListener("change", () => { $("file").hidden = src() !== "file"; $("rec").hidden = src() === "file"; }));
+const src = () => document.querySelector('input[name=src]:checked').value;
+function status(t, err) { $("status").textContent = t; $("status").classList.toggle("err", !!err); }
+function busy(b) { $("go").disabled = $("rec").disabled = b; $("stop").disabled = !b; }
+
+function role(label) {
+  if (!label || label === "PENDING") return { name: "보류", cls: "pending" };
+  let i = roles.indexOf(label);
+  if (i < 0 && roles.length < 2) { roles.push(label); i = roles.length - 1; }
+  return i === 0 ? { name: "학생 1", cls: "s0" } : i === 1 ? { name: "학생 2", cls: "s1" } : { name: "외부", cls: "out" };
+}
+function latency(t) {
+  const last = t.words.filter(w => w.end).at(-1);
+  return last && t.audioMs ? Math.max(0, Math.round(t.audioMs - last.end)) : null;
+}
+function draw() {
+  const list = [...turns.values()].sort((a, b) => a.order - b.order);
+  $("empty").hidden = list.length > 0;
+  roles = []; // re-derive in order so the mapping is stable
+  $("turns").querySelectorAll(".turn").forEach(n => n.remove());
+  for (const t of list) {
+    const r = role(t.speaker), g = grades[t.order], lat = t.final ? t.latency : null;
+    const d = document.createElement("div"); d.className = "turn" + (t.final ? "" : " partial");
+    d.innerHTML = `<span class="who ${r.cls}" title="AssemblyAI 라벨 ${esc(t.speaker)}">${r.name}</span>
+      <div class="txt">${esc(t.text) || "…"}<small>라벨 ${esc(t.speaker)}${lat != null ? ` · 지연 ${(lat / 1000).toFixed(1)}초` : ""}${t.mixed ? " · 턴 안에서 화자가 바뀜" : ""}</small></div>
+      ${t.final ? `<span class="grade" data-o="${t.order}"><button type="button" class="ok" aria-pressed="${g === true}">맞음</button><button type="button" class="no" aria-pressed="${g === false}">틀림</button></span>` : ""}`;
+    $("turns").appendChild(d);
+  }
+  const fin = list.filter(t => t.final), graded = fin.filter(t => t.order in grades);
+  $("sTurns").textContent = fin.length;
+  $("sAcc").textContent = graded.length ? Math.round(100 * graded.filter(t => grades[t.order]).length / graded.length) + "%" : "–";
+  $("sPend").textContent = fin.length ? Math.round(100 * fin.filter(t => t.speaker === "PENDING").length / fin.length) + "%" : "–";
+  $("sLab").textContent = new Set(fin.map(t => t.speaker).filter(s => s !== "PENDING")).size || "–";
+  const lats = fin.map(t => t.latency).filter(v => v != null);
+  $("sLat").textContent = lats.length ? (lats.reduce((a, b) => a + b, 0) / lats.length / 1000).toFixed(1) + "초" : "–";
+}
+$("turns").addEventListener("click", e => {
+  const b = e.target.closest(".grade button"); if (!b) return;
+  const o = +b.parentNode.dataset.o, v = b.classList.contains("ok");
+  if (grades[o] === v) delete grades[o]; else grades[o] = v;
+  draw();
+});
+
+function onTurn(t) {
+  const sp = new Set(t.words.map(w => w.speaker).filter(s => s && s !== "PENDING"));
+  t.mixed = sp.size > 1;
+  if (t.final) t.latency = latency(t);
+  turns.set(t.order, t); draw();
+}
+function onStatus(s, d) {
+  if (s === "connecting") status("연결하는 중…");
+  if (s === "live") status("듣고 있어요. 두 사람이 번갈아 말해 보세요.");
+  if (s === "error") { status("연결이 끊겼어요: " + (d || "알 수 없는 오류"), true); end(); }
+  if (s === "closed") status("끝났어요. 줄마다 화자가 맞았는지 눌러 주세요.");
+}
+function reset() { turns = new Map(); grades = {}; roles = []; draw(); }
+
+function startRecorder(stream) {
+  chunks = [];
+  try { recorder = new MediaRecorder(stream); } catch { recorder = null; return; }
+  recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+    const url = URL.createObjectURL(blob), ext = (recorder.mimeType || "").includes("mp4") ? "m4a" : "webm";
+    $("player").src = url; $("dl").href = url; $("dl").download = `pair-test-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "")}.${ext}`;
+    $("saved").hidden = false;
+  };
+  recorder.start(1000);
+}
+
+$("go").addEventListener("click", async () => {
+  const code = $("code").value.trim();
+  if (!code && !testWs) { $("code").focus(); status("반 코드를 먼저 입력해 주세요.", true); return; }
+  let source;
+  try {
+    if (src() === "file") {
+      const f = $("file").files[0]; if (!f) { $("file").click(); return; }
+      source = new Audio(URL.createObjectURL(f));
+      source.addEventListener("ended", () => stop());
+    } else { source = await STT.mic(); }
+  } catch { status("마이크를 쓸 수 없어요. 브라우저에서 마이크를 허용해 주세요.", true); return; }
+  reset(); busy(true);
+  run = { started: new Date().toISOString(), source: src() === "file" ? $("file").files[0].name : "mic", maxSpeakers: $("max").value || null };
+  if (source instanceof MediaStream) startRecorder(source);
+  try {
+    session = await STT.start({ code, source, maxSpeakers: $("max").value || undefined, onTurn, onStatus,
+      wsUrl: testWs || undefined, token: testWs ? "test" : undefined });
+  } catch (e) {
+    const m = { code: "반 코드가 맞지 않아요.", not_configured: "서버에 AssemblyAI 키나 반 코드가 설정되지 않았어요." }[e.message] || "연결하지 못했어요: " + e.message;
+    status(m, true); end();
+  }
+});
+$("file").addEventListener("change", () => { if ($("file").files[0]) status(`"${$("file").files[0].name}" 준비됨. 인식 시작을 누르세요.`); });
+
+$("rec").addEventListener("click", async () => {
+  try { const s = await STT.mic(); startRecorder(s); session = { stop: async () => s.getTracks().forEach(t => t.stop()) }; }
+  catch { status("마이크를 쓸 수 없어요.", true); return; }
+  busy(true); status("녹음 중이에요. 인식은 하지 않아서 크레딧이 들지 않아요.");
+});
+
+async function stop() {
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+  if (session) { status("마무리하는 중…"); const s = session; session = null; await s.stop(); }
+  end();
+}
+function end() { busy(false); if (recorder && recorder.state !== "inactive") recorder.stop(); if (/중이에요|중…/.test($("status").textContent)) status("끝났어요."); }
+$("stop").addEventListener("click", stop);
+
+$("export").addEventListener("click", () => {
+  const list = [...turns.values()].filter(t => t.final).sort((a, b) => a.order - b.order)
+    .map(t => ({ order: t.order, speaker: t.speaker, role: role(t.speaker).name, text: t.text, latencyMs: t.latency, correct: grades[t.order] ?? null, words: t.words }));
+  const blob = new Blob([JSON.stringify({ run, turns: list }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "diarization-result.json"; a.click();
+});
+</script>
+</body></html>
