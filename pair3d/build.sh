@@ -11,3 +11,11 @@ t=t.replace('/*FONTS*/',open('fonts.css').read()).replace('/*JS*/',open('dist/ma
 open('dist/index.html','w').write(t)
 PY
 rm dist/main.js
+# the on-the-ground simulation mockup: dist/sim.html
+${ESBUILD:-esbuild} sim/sim.js --bundle --minify --format=iife --outfile=dist/sim.js --log-level=warning
+python3 - <<'PY'
+t=open('sim/template.html').read()
+t=t.replace('/*FONTS*/',open('fonts.css').read()).replace('/*JS*/',open('dist/sim.js').read().replace('</script','<\\/script'))
+open('dist/sim.html','w').write(t)
+PY
+rm dist/sim.js

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subway Mission — on the ground (mockup)</title>
+<style>
+/*FONTS*/
+:root { --a: #f0694a; --b: #3f7fe6; --gold: #ffcf3f; --navy: #1b2142; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #8fcdc4; font-family: Nunito, system-ui, sans-serif; }
+#stage { position: fixed; inset: 0; } #stage canvas { display: block; }
+.ui { position: fixed; inset: 0; pointer-events: none; color: #fff; }
+.glass { background: rgba(24,30,62,.88); backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(10,30,40,.25), 0 1px 0 rgba(255,255,255,.07) inset; }
+
+/* the six scenes of one trip */
+.trip { position: absolute; top: 18px; left: 20px; display: flex; align-items: center; gap: 4px; padding: 7px 10px; border-radius: 12px; font: 700 12.5px/1 Nunito, sans-serif; color: #8e97bd; }
+.trip span { padding: 6px 9px; border-radius: 8px; white-space: nowrap; }
+.trip i { width: 10px; height: 2px; background: rgba(255,255,255,.18); }
+.trip span.done { color: #7ef0b5; } .trip span.now { color: #2b2100; background: var(--gold); }
+.obj { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 10px 18px 11px; border-radius: 14px; white-space: nowrap; }
+.obj small { font: 800 12px/1 Nunito, sans-serif; color: var(--gold); text-transform: uppercase; letter-spacing: .6px; }
+.obj b { font: 600 22px/1 Fredoka, sans-serif; }
+.tools { position: absolute; top: 18px; right: 20px; display: flex; gap: 8px; pointer-events: auto; }
+.tools button { border: 0; cursor: pointer; padding: 10px 14px; border-radius: 12px; color: #fff; font: 700 13px/1 Nunito, sans-serif; }
+.tools button.go { background: var(--gold); color: #2b2100; }
+
+/* the mission note: an address, not a picture */
+.note { position: absolute; left: 28px; bottom: 150px; width: 300px; padding: 16px 18px 18px; border-radius: 6px; background: #fffbe8; color: #2a2a2a; transform: rotate(-2.5deg);
+  box-shadow: 0 2px 0 rgba(0,0,0,.08), 0 18px 40px rgba(10,30,40,.3); }
+.note::before { content: ""; position: absolute; top: -10px; left: 50%; width: 90px; height: 22px; margin-left: -45px; background: rgba(255,207,63,.75); transform: rotate(2deg); }
+.note small { font: 800 11px/1 Nunito, sans-serif; letter-spacing: .8px; text-transform: uppercase; color: #a07a12; }
+.note h3 { margin-top: 8px; font: 600 21px/1.2 Fredoka, sans-serif; }
+.note p { margin-top: 8px; font: 600 15px/1.4 Nunito, sans-serif; color: #555; }
+.note b { color: #2a2a2a; font-weight: 800; }
+
+/* turn dock */
+.dock { position: absolute; left: 50%; transform: translateX(-50%); bottom: 18px; width: 820px; height: 104px; border-radius: 22px; display: flex; align-items: center; gap: 18px; padding: 0 24px 0 18px;
+  background: linear-gradient(180deg, rgba(31,38,74,.96), rgba(22,27,56,.97)); box-shadow: 0 18px 50px rgba(10,20,40,.45), 0 4px 0 rgba(10,14,30,.35); }
+.coin { width: 58px; height: 58px; border-radius: 50%; flex: none; box-shadow: 0 0 0 3px rgba(255,255,255,.2); }
+.coin.a { background: radial-gradient(circle at 50% 38%, #ffb29c, #f0694a 70%); } .coin.b { background: radial-gradient(circle at 50% 38%, #8fc0ff, #3f7fe6 70%); }
+.who { font: 600 14px/1 Fredoka, sans-serif; color: #a9c8ff; margin-top: 6px; text-align: center; }
+.me { display: flex; flex-direction: column; align-items: center; width: 92px; }
+.say small { display: block; font: 700 13px/1 Nunito, sans-serif; color: var(--gold); margin-bottom: 6px; }
+.say h2 { font: 600 28px/1.1 Fredoka, sans-serif; }
+.alt { margin-top: 8px; font: 600 14.5px/1 Nunito, sans-serif; color: #8e97bd; display: flex; gap: 14px; } .alt q { color: #d6dcf2; }
+
+.pin { position: absolute; padding: 7px 11px; border-radius: 999px; background: var(--gold); color: #2b2100; font: 700 13px/1 Fredoka, sans-serif; box-shadow: 0 3px 0 #c99a12, 0 8px 18px rgba(0,0,0,.25); }
+
+/* which overlay shows in which part of the trip */
+.ui > * { transition: opacity .5s; }
+[data-on] { opacity: 0; }
+body[data-stage="map"] [data-on~="map"], body[data-stage="unfold"] [data-on~="unfold"],
+body[data-stage="platform"] [data-on~="platform"], body[data-stage="arrive"] [data-on~="arrive"] { opacity: 1; }
+#wipe { position: fixed; inset: 0; background: #1b2142; opacity: 0; pointer-events: none; clip-path: circle(0 at 50% 50%); }
+#wipe::after { content: "Times Sq–42 St"; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); color: #fff; font: 700 34px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.badge { position: absolute; left: 50%; top: 40%; transform: translate(-50%,-50%); display: flex; align-items: center; gap: 14px; padding: 14px 22px; border-radius: 16px; background: #111; font: 700 30px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.badge i { font-style: normal; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 25px; }
+</style>
+</head>
+<body data-stage="unfold">
+<div id="stage"></div>
+<div class="ui">
+  <!-- map stage -->
+  <div class="trip glass" data-on="map unfold"><span class="now">Map</span><i></i><span>Entrance</span><i></i><span>Gate</span><i></i><span>Platform</span><i></i><span>Train</span><i></i><span>Exit</span></div>
+  <div class="obj glass" data-on="map"><small>Step 1 of 6</small><b>Find the closest station</b></div>
+  <div class="note" data-on="map unfold">
+    <small>Your mission</small>
+    <h3>Meet Emma at 3 PM</h3>
+    <p><b>350 5th Ave</b><br>at the corner of <b>5 Av &amp; W 34 St</b></p>
+    <p>You are at <b>Times Sq–42 St</b>.</p>
+  </div>
+  <div class="dock" data-on="map">
+    <div class="me"><div class="coin a"></div><div class="who">Minji’s turn</div></div>
+    <div class="say"><small>Minji, try saying</small><h2>“Where is 34th Street on the map?”</h2>
+      <div class="alt">or <q>Which station is closest?</q> <q>Is it near 6th Avenue?</q></div></div>
+  </div>
+
+  <!-- platform stage -->
+  <div class="trip glass" data-on="platform arrive"><span class="done">Map</span><i></i><span class="done">Entrance</span><i></i><span class="done">Gate</span><i></i><span class="now">Platform</span><i></i><span>Train</span><i></i><span>Exit</span></div>
+  <div class="obj glass" data-on="platform"><small>Step 4 of 6</small><b>Get on the right train</b></div>
+  <div class="badge" data-on="arrive"><i style="background:#fccc0a;color:#111">N</i><i style="background:#fccc0a;color:#111">Q</i><i style="background:#fccc0a;color:#111">R</i><i style="background:#fccc0a;color:#111">W</i>Downtown platform</div>
+  <div class="dock" data-on="platform">
+    <div class="me"><div class="coin b"></div><div class="who">Junho’s turn</div></div>
+    <div class="say"><small>Junho, try saying</small><h2>“Does the Q stop at 34th Street?”</h2>
+      <div class="alt">or <q>Is this the downtown side?</q> <q>Should we take the express?</q></div></div>
+  </div>
+
+  <div class="tools"><button class="glass" id="replay" type="button">↺ Replay</button><button class="go" id="go" type="button">Go to the station →</button></div>
+</div>
+<div id="wipe"></div>
+<script>/*JS*/</script>
+</body>
+</html>
