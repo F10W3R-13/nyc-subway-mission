@@ -147,13 +147,15 @@ function addMin(n, penalty = false) {
   return tween(Math.min(1.4, 0.25 + n * 0.1), k => ($('time').textContent = $('phonet').textContent = fmt(a + n * k)), k => k);
 }
 // Emma texts: the mission, and her reactions when the plan goes wrong
-let phoneHide = 0;
+let phoneHide = 0, phonePin = false, phoneOpen = false;
+function showPhone(on) { phoneOpen = on; vis('phone', on); $('emmab').classList.toggle('on', on); }
+function togglePhone() { if (!G.playing || !$('msgs').children.length) return; if (phoneOpen) { phoneHide = 1e9; showPhone(false); } else { showPhone(true); phoneHide = phonePin ? 1e9 : clock.t + 20; } }
 async function emmaSays(...lines) {
-  vis('phone', true); phoneHide = 1e9;
+  showPhone(true); phoneHide = 1e9;
   for (const t of lines) { const p = document.createElement('p'); p.textContent = t; $('msgs').appendChild(p); while ($('msgs').children.length > 3) $('msgs').firstChild.remove(); buzz(); await wait(1.5); }
-  phoneHide = clock.t + 8;
+  phoneHide = phonePin ? 1e9 : clock.t + 14;
 }
-onTick(() => { if (clock.t > phoneHide) { phoneHide = 1e9; vis('phone', false); } });
+onTick(() => { if (clock.t > phoneHide) { phoneHide = 1e9; showPhone(false); } });
 
 // captions and what the director understood
 talk.ui.caption = (who, text, final) => {
@@ -200,6 +202,7 @@ const leg = (ok, text, r, cost = 0) => { G.legs.push({ ok, text, cost, quote: r 
 
 // tools: look around, pocket map, hint, sound
 $('look').onclick = () => toggleLook();
+$('emmab').onclick = () => togglePhone();
 function toggleLook() { if (!G.canLook && !explore.on) { showToast('You can look around when the trip stops for a decision'); return; } setExplore(!explore.on); }
 explore.onChange = on => { $('look').classList.toggle('on', on); vis('hint', on); };
 let mapOpen = false;
@@ -210,6 +213,7 @@ addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
   if (e.key === 'l' || e.key === 'L') toggleLook();
   if (e.key === 'm' || e.key === 'M') toggleMap();
+  if (e.key === 'e' || e.key === 'E') togglePhone();
   if (e.key === 'h' || e.key === 'H') $('hintk').click();
   if (e.key === 'Escape') { if (mapOpen) toggleMap(false); else if (explore.on) setExplore(false); }
 });
@@ -286,7 +290,7 @@ async function run() {
   ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'hintb', 'doors', 'title', 'setup', 'result', 'report'].forEach(k => vis(k, false));
   $('wipe').style.opacity = 0; $('dip').style.opacity = 0; $('dwl').style.display = $('dwr').style.display = 'none';
   Object.assign(G, { min: MISSION.startMin, legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: 'Q', decision: null, playing: true, t0: clock.t });
-  resetTalk(); $('msgs').innerHTML = ''; $('time').textContent = $('phonet').textContent = fmt(G.min); idleCaption(); setKbWho('A');
+  phonePin = false; showPhone(false); resetTalk(); $('msgs').innerHTML = ''; $('time').textContent = $('phonet').textContent = fmt(G.min); idleCaption(); setKbWho('A');
   $('na').textContent = nm('A'); $('nb').textContent = nm('B');
   // reset actors
   kA.position.set(21.2, SY, 1.6); kB.position.set(22.0, SY, 0.4); kA.rotation.y = kB.rotation.y = -Math.PI / 2;
@@ -300,13 +304,14 @@ async function run() {
   show(mapScene); setShot(MS.SHOT.wide); setStage('map'); trip(1); vis('top', true);
   MS.setFold(1, 1.6); await wait(0.35); if (!ok()) return;
   await tween(1.5, k => MS.setFold(1 - k, 1.6 * (1 - k) * (1 - k)), k => 1 - Math.pow(1 - k, 3) * Math.cos(k * 4.2)); MS.setFold(0, 0);
-  await emmaSays(...EMMA.intro); if (!ok()) return;
+  phonePin = true; await emmaSays(...EMMA.intro); if (!ok()) return;
   for (;;) {
     const r = await ask(D.map); if (!ok()) return;
     if (r.choice === 'herald') { leg(true, 'Picked 34 St–Herald Sq on the map', r); break; }
     leg(false, `First idea: ${D.map.options.find(o => o.id === r.choice).label}`, r, 1);
     await emmaSays(EMMA.map[r.choice]); addMin(1, true); if (!ok()) return;
   }
+  phonePin = false; phoneHide = clock.t + 3;
   vis('dock', false);
   await camTo(MS.SHOT.start, 1.3); await wait(0.3); await camTo(MS.SHOT.dive, 0.9, easeIn);
   const [cx, cy] = screenOf(MS.tW.clone()); await wipe(true, cx, cy, 0.55, 'Times Sq–42 St'); if (!ok()) return;
@@ -554,7 +559,7 @@ function showResult() {
   $('nums').innerHTML = ['A', 'B'].map(w => `<div class="${w.toLowerCase()}"><b>${esc(nm(w))}</b>${w === 'A' ? shareA : 100 - shareA}% of the talk · ${s[w].turns} turns · ${s[w].q} question${s[w].q === 1 ? '' : 's'}</div>`).join('');
   const low = shareA < 35 ? 'A' : shareA > 65 ? 'B' : null;
   $('coach').textContent = low ? `${nm(low)} spoke less this time. Next trip, ${nm(low)} suggests first.` : 'You shared the talking well. Try adding a reason with “because” next time.';
-  vis('top', false); vis('dock', false); vis('phone', false); vis('result', true);
+  vis('top', false); vis('dock', false); showPhone(false); vis('result', true);
 }
 $('again').onclick = () => { vis('result', false); toTitle(); };
 $('full').onclick = async () => {
