@@ -123,7 +123,7 @@ html, body { height: 100%; overflow: hidden; background: #9fd6cf; font-family: N
 body[data-screen="title"] .scr[data-s~="title"], body[data-screen="settings"] .scr[data-s~="settings"],
 body[data-screen="players"] .scr[data-s~="players"], body[data-screen="voice"] .scr[data-s~="voice"],
 body[data-screen="missions"] .scr[data-s~="missions"], body[data-screen="briefing"] .scr[data-s~="briefing"],
-body[data-screen="play"] .scr[data-s~="play"], body[data-screen="result"] .scr[data-s~="result"] { display: block; }
+body[data-screen="play"] .scr[data-s~="play"], body[data-screen="result"] .scr[data-s~="result"], body[data-screen="report"] .scr[data-s~="report"] { display: block; }
 body[data-screen="players"] .c-players, body[data-screen="voice"] .c-voice, body[data-screen="missions"] .c-missions { color: #fff; }
 body[data-screen="players"] .c-players::before, body[data-screen="voice"] .c-voice::before, body[data-screen="missions"] .c-missions::before { background: #ffcf3f; border-color: #ffcf3f; }
 body[data-screen="voice"] .c-players::before, body[data-screen="missions"] .c-players::before, body[data-screen="missions"] .c-voice::before { background: #7ef0b5; border-color: #7ef0b5; }
@@ -255,6 +255,43 @@ a { color: inherit; text-decoration: none; }
 .upg li { display: grid; grid-template-columns: 1fr 16px 1.3fr; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); }
 .upg q { font: 600 13.5px/1.35 Nunito, sans-serif; quotes: "\201C" "\201D"; } .upg .said { color: #9aa3c6; text-decoration: line-through rgba(255,107,94,.6); } .upg .better { color: #fff; }
 .res .used { margin-top: 0; }
+
+.detail-btn { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding: 14px 16px; border-radius: 14px; background: rgba(255,207,63,.1); box-shadow: 0 0 0 1.5px rgba(255,207,63,.45) inset; color: #ffcf3f; transition: background .15s; }
+.detail-btn:hover { background: rgba(255,207,63,.17); }
+.detail-btn b { display: block; font: 600 17px/1 Fredoka, sans-serif; } .detail-btn small { display: block; margin-top: 5px; font: 600 13px/1.3 Nunito, sans-serif; color: #d6dcf2; }
+.report-wrap { position: fixed; inset: 0; background: rgba(10,16,38,.55); backdrop-filter: blur(6px); }
+.report { position: absolute; inset: 36px 48px; display: flex; flex-direction: column; color: #fff; border-radius: 26px; padding: 26px 30px 22px; background: rgba(24,30,62,.96); box-shadow: 0 40px 100px rgba(5,10,30,.55), 0 1px 0 rgba(255,255,255,.08) inset; }
+.rp-head { display: flex; align-items: center; gap: 28px; }
+.rp-head > div:first-child { flex: 1; } .rp-head h2 { margin-top: 8px; font: 600 34px/1.05 Fredoka, sans-serif; }
+.rp-head .nums { margin: 0; grid-template-columns: repeat(4, 96px); }
+.rp-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 22px; margin-top: 22px; }
+.rp-col { min-height: 0; overflow-y: auto; padding: 18px 18px 16px; border-radius: 18px; background: rgba(255,255,255,.035); }
+.rp-col h3 { font: 600 18px/1 Fredoka, sans-serif; margin: 0 0 14px; } .rp-col h3 + * { margin-top: 0; }
+.rp-col .upg + h3 { margin-top: 22px; }
+.log { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.log li { display: grid; grid-template-columns: 24px 1fr; column-gap: 10px; align-items: start; }
+.log .who { width: 24px; height: 24px; font-size: 12px; margin-top: 3px; }
+.log q { justify-self: start; font: 600 15px/1.4 Nunito, sans-serif; padding: 7px 11px; border-radius: 4px 12px 12px 12px; background: rgba(255,255,255,.07); quotes: "\201C" "\201D"; }
+.log li.b q { background: rgba(63,127,230,.2); } .log li.a q { background: rgba(240,105,74,.16); }
+.log q.fix { box-shadow: 0 0 0 1.5px rgba(255,207,63,.55) inset; }
+.log .stp { grid-column: 2; justify-self: start; margin-top: 5px; font: 700 12px/1 Nunito, sans-serif; color: #7ef0b5; padding: 4px 8px; border-radius: 999px; background: rgba(126,240,181,.12); }
+.log .ev { display: block; grid-template-columns: none; font: 700 13.5px/1 Nunito, sans-serif; color: #ffb3aa; padding: 9px 12px; border-radius: 10px; background: rgba(229,72,61,.16); }
+.pc { border-radius: 16px; padding: 16px; background: rgba(255,255,255,.05); } .pc + .pc { margin-top: 14px; }
+.pc.a { box-shadow: 0 0 0 1.5px rgba(240,105,74,.45) inset; } .pc.b { box-shadow: 0 0 0 1.5px rgba(63,127,230,.55) inset; }
+.pc header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.pc .coin { width: 52px; height: 52px; flex: none; } .pc .coin img { inset: -2px 0 0 -1px; width: 55px; height: 55px; }
+.pc header b { font: 600 20px/1 Fredoka, sans-serif; } .pc header small { display: block; margin-top: 5px; font: 700 12.5px/1 Nunito, sans-serif; color: #9aa3c6; }
+.pc p { font: 600 14.5px/1.45 Nunito, sans-serif; color: #d6dcf2; margin-top: 9px; }
+.pc p span { display: inline-block; margin-right: 7px; font: 800 11px/1 Nunito, sans-serif; padding: 4px 7px; border-radius: 6px; vertical-align: 1px; }
+.pc .plus span { background: rgba(126,240,181,.18); color: #7ef0b5; } .pc .tip span { background: rgba(255,207,63,.16); color: #ffcf3f; }
+.report em { font-style: normal; color: #ffcf3f; }
+.report .upg li { grid-template-columns: 1fr; gap: 6px; padding: 12px 14px; } .report .upg svg { transform: rotate(90deg); margin-left: 4px; }
+.report .upg q { font-size: 15px; } .report .upg small { font: 600 12.5px/1.35 Nunito, sans-serif; color: #9aa3c6; }
+.rp-foot { display: flex; justify-content: space-between; margin-top: 18px; }
+.rp-col .tw { margin-top: 22px; }
+.turns { margin-top: 12px; } .turns small { display: block; font: 700 12px/1 Nunito, sans-serif; color: #9aa3c6; margin-bottom: 8px; }
+.turns div { display: flex; gap: 6px; align-items: center; } .turns i { width: 22px; height: 22px; border-radius: 50%; } .turns i.a { background: #f0694a; } .turns i.b { background: #3f7fe6; }
+.turns i.ev { width: 4px; height: 26px; border-radius: 2px; background: #ff6b5e; margin: 0 4px; }
 </style>
 </head>
 <body>
@@ -424,41 +461,79 @@ a { color: inherit; text-decoration: none; }
       </div>
       <div class="stars"><svg viewBox="0 0 24 24"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg><svg class="off" viewBox="0 0 24 24"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg></div>
     </div>
-    <div class="nums"><div><b>3:28</b><small>Time</small></div><div><b>420</b><small>Score</small></div><div><b>14</b><small>Turns</small></div><div><b>5/5</b><small>Steps</small></div></div>
-
-    <div class="scroll-y">
-      <h3>Mission steps</h3>
-      <ol class="proof">
-        <li><i></i><div><b>Said where you’re going</b><q class="a">We need to get to the Empire State Building.</q></div></li>
-        <li><i></i><div><b>Chose a train</b><q class="b">Let’s go to 34th Street. We can take the N train.</q></div></li>
-        <li><i></i><div><b>Dealt with the problem</b><q class="a">Oh no… what can we do?</q></div></li>
-        <li><i></i><div><b>Found another way</b><q class="b">How about we take the shuttle and the 6 train?</q></div></li>
-        <li><i></i><div><b>Agreed and went</b><q class="a">Sounds good. Let’s go!</q></div></li>
-      </ol>
-
-      <h3>Who talked</h3>
-      <div class="bar"><i class="a" style="flex:47"><span>Minji 47%</span></i><i class="b" style="flex:53"><span>Junho 53%</span></i></div>
-      <p class="note good">Nice balance. You both shared the talking.</p>
-
-      <div class="people">
-        <article class="a"><header><div class="coin a"><img id="face-A4" alt=""></div><div><b>Minji</b><small>7 turns · 3 questions</small></div></header>
-          <p class="plus"><span>Good</span>You asked questions that kept the talk going.</p>
-          <p class="tip"><span>Next</span>Give a reason when you agree: “Sounds good, <em>because it’s faster</em>.”</p></article>
-        <article class="b"><header><div class="coin b"><img id="face-B4" alt=""></div><div><b>Junho</b><small>7 turns · 1 question</small></div></header>
-          <p class="plus"><span>Good</span>You made clear plans with “How about we…?”</p>
-          <p class="tip"><span>Next</span>Ask your partner too: “<em>What do you think?</em>”</p></article>
-      </div>
-
-      <h3>Say it even better</h3>
-      <ul class="upg">
-        <li><q class="said">We go shuttle, then 6 train.</q><svg width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="#ffcf3f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><q class="better">Let’s take the shuttle, and <em>then transfer to</em> the 6 train.</q></li>
-        <li><q class="said">34th Street close?</q><svg width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="#ffcf3f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><q class="better"><em>Is</em> 34th Street closed?</q></li>
-      </ul>
-
-      <h3>Phrases</h3>
-      <div class="used"><span class="ok">Where do we need to go?</span><span class="ok">How about we take the…?</span><span class="ok">Sounds good. Let’s go!</span><span class="todo">Try next time: “Why don’t we…?”</span></div>
-    </div>
+    <div class="nums"><div><b>3:28</b><small>Time</small></div><div><b>420</b><small>Score</small></div><div><b>11</b><small>Turns</small></div><div><b>5/5</b><small>Steps</small></div></div>
+    <h3>Who talked</h3>
+    <div class="bar"><i class="a" style="flex:47"><span>Minji 47%</span></i><i class="b" style="flex:53"><span>Junho 53%</span></i></div>
+    <p class="note good">Nice balance. You both shared the talking.</p>
+    <h3>Phrases you used</h3>
+    <div class="used"><span class="ok">Where do we need to go?</span><span class="ok">Why don’t we…?</span><span class="ok">Sounds good. Let’s go!</span></div>
+    <a href="#report" data-go="report" class="detail-btn"><span><b>See full feedback</b><small>Step by step, tips for each of you, better ways to say it</small></span><svg width="20" height="20" viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     <footer><a href="#missions" data-go="missions" class="btn ghost">Missions</a><a href="#briefing" data-go="briefing" class="btn primary">Play again</a></footer>
+  </section>
+</div>
+
+<!-- full feedback report -->
+<div class="scr report-wrap" data-s="report">
+  <section class="report">
+    <header class="rp-head">
+      <div>
+        <div class="kicker"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M5 22V3h2v1h12l-3 5 3 5H7v8z" fill="#ffcf3f"/></svg>Mission report · Get to the Empire State Building</div>
+        <h2>Great teamwork, Minji and Junho</h2>
+      </div>
+      <div class="nums"><div><b>3:28</b><small>Time</small></div><div><b>420</b><small>Score</small></div><div><b>11</b><small>Turns</small></div><div><b>5/5</b><small>Steps</small></div></div>
+      <a href="#result" data-go="result" class="x" aria-label="Close">&times;</a>
+    </header>
+    <div class="rp-grid">
+      <section class="rp-col">
+        <h3>Your conversation, step by step</h3>
+        <ol class="log">
+          <li class="a"><b class="who a">A</b><q>Where do we need to go?</q></li>
+          <li class="b"><b class="who b">B</b><q>We need to get to the Empire State Building.</q><span class="stp">Step 1 · Said where you’re going</span></li>
+          <li class="a"><b class="who a">A</b><q>Okay. Which train should we take?</q></li>
+          <li class="b"><b class="who b">B</b><q>Let’s go to 34th Street. We can take the N train.</q><span class="stp">Step 2 · Chose a train</span></li>
+          <li class="ev">34 St is closed. The N train stops early.</li>
+          <li class="a"><b class="who a">A</b><q>Oh no… what can we do?</q><span class="stp">Step 3 · Dealt with the problem</span></li>
+          <li class="b"><b class="who b">B</b><q class="fix">34th Street close?</q></li>
+          <li class="a"><b class="who a">A</b><q>Yes, it’s closed. Why don’t we take the shuttle?</q><span class="stp">Step 4 · Found another way</span></li>
+          <li class="b"><b class="who b">B</b><q class="fix">We go shuttle, then 6 train.</q></li>
+          <li class="a"><b class="who a">A</b><q>To 33rd Street? Is it near the Empire State Building?</q></li>
+          <li class="b"><b class="who b">B</b><q>Yes, it’s a short walk.</q></li>
+          <li class="a"><b class="who a">A</b><q>Sounds good. Let’s go!</q><span class="stp">Step 5 · Agreed and went</span></li>
+        </ol>
+      </section>
+
+      <section class="rp-col">
+        <h3>For each of you</h3>
+        <article class="pc a">
+          <header><div class="coin a"><img id="face-A5" alt=""></div><div><b>Minji</b><small>6 turns · 4 questions · 47% of the talk</small></div></header>
+          <p class="plus"><span>Good</span>You asked questions that kept the talk going.</p>
+          <p class="plus"><span>Good</span>You suggested a new plan with “Why don’t we…?”</p>
+          <p class="tip"><span>Next</span>Give a reason when you agree: “Sounds good, <em>because it’s faster</em>.”</p>
+        </article>
+        <article class="pc b">
+          <header><div class="coin b"><img id="face-B5" alt=""></div><div><b>Junho</b><small>5 turns · 1 question · 53% of the talk</small></div></header>
+          <p class="plus"><span>Good</span>You knew the goal and made the first plan.</p>
+          <p class="plus"><span>Good</span>You checked the problem before moving on.</p>
+          <p class="tip"><span>Next</span>Ask your partner too: “<em>What do you think?</em>” Use full sentences with a verb.</p>
+        </article>
+        <h3 class="tw">Teamwork</h3>
+        <div class="bar"><i class="a" style="flex:47"><span>Minji 47%</span></i><i class="b" style="flex:53"><span>Junho 53%</span></i></div>
+        <div class="turns"><small>Turn order</small><div><i class="a"></i><i class="b"></i><i class="a"></i><i class="b"></i><i class="ev"></i><i class="a"></i><i class="b"></i><i class="a"></i><i class="b"></i><i class="a"></i><i class="b"></i><i class="a"></i></div></div>
+        <p class="note good">You took turns every time. Nobody talked alone for long.</p>
+      </section>
+
+      <section class="rp-col">
+        <h3>Say it even better</h3>
+        <ul class="upg">
+          <li><q class="said">34th Street close?</q><svg width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="#ffcf3f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><q class="better"><em>Is</em> 34th Street <em>closed</em>?</q><small>Questions need “is/are” and the right word form.</small></li>
+          <li><q class="said">We go shuttle, then 6 train.</q><svg width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="#ffcf3f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><q class="better"><em>Let’s take the</em> shuttle, <em>and then transfer to the</em> 6 train.</q><small>“Take” and “transfer to” are the subway words.</small></li>
+          <li><q class="said">Sounds good. Let’s go!</q><svg width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="#ffcf3f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><q class="better">Sounds good. <em>It’s only a short walk from there.</em> Let’s go!</q><small>Add a reason to make your choice stronger.</small></li>
+        </ul>
+        <h3>Phrases</h3>
+        <div class="used"><span class="ok">Where do we need to go?</span><span class="ok">Which train should we take?</span><span class="ok">Why don’t we…?</span><span class="ok">Sounds good. Let’s go!</span><span class="todo">Try next time: “How about we…?”</span><span class="todo">Try next time: “What do you think?”</span></div>
+      </section>
+    </div>
+    <footer class="rp-foot"><a href="#result" data-go="result" class="btn ghost">Back to summary</a><a href="#briefing" data-go="briefing" class="btn primary">Play again</a></footer>
   </section>
 </div>
 <script>{const c=document.getElementById('confetti'),cols=['#ffcf3f','#f0694a','#3f7fe6','#7ef0b5','#ee352e','#b933ad'];let h='';for(let i=0;i<70;i++){const d=4+((i*37)%50)/10;h+=`<i style="left:${(i*137)%100}vw;top:0;background:${cols[i%6]};animation-duration:${d}s;animation-delay:-${(i*0.73)%d}s"></i>`}c.innerHTML=h}</script>

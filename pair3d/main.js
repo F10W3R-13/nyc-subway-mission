@@ -661,8 +661,8 @@ function portrait(spec, el) {
 }
 
 // ---------- screens ----------
-const SCREENS = ['title', 'settings', 'players', 'voice', 'missions', 'briefing', 'play', 'result'];
-const shotFor = n => ({ title: 'title', settings: 'title', players: 'menu', voice: 'menu', missions: 'menu', briefing: 'play', play: 'play', result: 'result' })[n];
+const SCREENS = ['title', 'settings', 'players', 'voice', 'missions', 'briefing', 'play', 'result', 'report'];
+const shotFor = n => ({ title: 'title', settings: 'title', players: 'menu', voice: 'menu', missions: 'menu', briefing: 'play', play: 'play', result: 'result', report: 'result' })[n];
 let screenName = 'play';
 function setScreen(n) {
   if (!SCREENS.includes(n)) n = 'title';
@@ -674,8 +674,8 @@ function setScreen(n) {
   const inMission = ['play', 'result'].includes(n);
   closureObjs.forEach(o => (o.visible = n === 'play'));
   nOpen.visible = n !== 'play';
-  goalObjs.forEach(o => (o.visible = ['briefing', 'play', 'result'].includes(n)));
-  if (n === 'result') {
+  goalObjs.forEach(o => (o.visible = ['briefing', 'play', 'result', 'report'].includes(n)));
+  if (n === 'result' || n === 'report') {
     kidA.position.set(GOAL.x - 1.55, 0.06, GOAL.z + 0.95); kidA.rotation.y = 0.5;
     kidB.position.set(GOAL.x - 1.05, 0.06, GOAL.z + 1.05); kidB.rotation.y = -0.2;
   } else {
@@ -731,8 +731,8 @@ function tick() {
     thumb(th('m-gc'), [6.6, 1.2, -3.8], [11, 5.5, 3.5]);
     thumb(th('m-ts'), [-6, 1.0, -3.6], [-1.5, 4.5, 3.2]);
   }
-  for (const id of ['face-B2', 'face-B3', 'face-B4']) if (th(id)) th(id).src = th('face-B').src;
-  for (const id of ['face-A2', 'face-A3', 'face-A4']) if (th(id)) th(id).src = th('face-A').src;
+  for (const id of ['face-B2', 'face-B3', 'face-B4', 'face-B5']) if (th(id)) th(id).src = th('face-B').src;
+  for (const id of ['face-A2', 'face-A3', 'face-A4', 'face-A5']) if (th(id)) th(id).src = th('face-A').src;
   setScreen(location.hash.slice(1) || 'title');
   if (STILL) { composer.render(); window.__ready = true; } else tick();
 })();
