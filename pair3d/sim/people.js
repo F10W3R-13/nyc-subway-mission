@@ -67,16 +67,16 @@ export function animate(p, dt) {
   if (P.pony) P.pony.position.x = Math.sin(u.phase * 0.5) * 0.012 * (0.4 + w);
   if (u.gesture) u.gesture(P, clock.t - u.gestureT);
 }
-export function gesture(p, kind, dur = 1.2) {
+export function gesture(p, kind, dur = 1.2, which = 'armR') {
   const u = p.userData; u.gestureT = clock.t;
-  const arm = u.parts.armR;
+  const arm = u.parts[which], sg = which === 'armL' ? -1 : 1;
   u.gesture = (P, a) => {
     const k = Math.min(1, a / 0.25) * Math.min(1, Math.max(0, (dur - a) / 0.3));
-    if (kind === 'tap') { arm.rotation.x = -1.25 * k; arm.rotation.z = 0.15; }
+    if (kind === 'tap') { arm.rotation.x = -1.35 * k; arm.rotation.z = sg * (0.12 + 0.55 * k); }
     if (kind === 'wave') { arm.rotation.x = -2.6 * k; arm.rotation.z = 0.5 * k + Math.sin(a * 14) * 0.35 * k; }
     if (kind === 'point') { arm.rotation.x = -1.5 * k; arm.rotation.z = -0.2 * k; }
     if (kind === 'talk') { P.head.position.y = 0.45 + Math.abs(Math.sin(a * 12)) * 0.006 * k; arm.rotation.x = -0.6 * k * (0.6 + 0.4 * Math.sin(a * 5)); }
-    if (a > dur) { u.gesture = null; arm.rotation.z = 0.12; }
+    if (a > dur) { u.gesture = null; arm.rotation.z = sg * 0.12; }
   };
 }
 // walk along points [[x,y,z],...] at `speed` units/s; stairs are just points with a different y

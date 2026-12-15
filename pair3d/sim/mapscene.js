@@ -50,7 +50,7 @@ const handle = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.09, 8, 16, Math.PI
 // the two players stand on Times Sq like board-game pieces
 const T = STATIONS.times, tW = px2w(T.x, T.y);
 const pawnA = person(KIDS.A), pawnB = person(KIDS.B);
-[pawnA, pawnB].forEach((p, i) => { p.scale.setScalar(1.9); p.position.set(tW.x + (i ? 0.95 : 0.4), 0.03, tW.z + 0.75); p.rotation.y = i ? -0.3 : 0.3; mapScene.add(p); });
+[pawnA, pawnB].forEach((p, i) => { p.scale.setScalar(1.9); p.position.set(tW.x + (i ? 0.85 : 0.25), 0.03, tW.z - 0.7); p.rotation.y = i ? -0.3 : 0.3; mapScene.add(p); });
 const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.54, 40), new THREE.MeshBasicMaterial({ color: 0xffcf3f, transparent: true, opacity: 0.9, toneMapped: false }));
 ring.rotation.x = -Math.PI / 2; ring.position.set(tW.x, 0.04, tW.z); mapScene.add(ring);
 

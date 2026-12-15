@@ -220,7 +220,7 @@ export function start() {
     // the recorder calls __advance(dt) for each frame; awaiting a macrotask lets scripts react to finished tweens
     window.__advance = async (dt = 1 / 30, n = 1) => {
       for (let i = 0; i < n; i++) { step(dt); await new Promise(r => setTimeout(r, 0)); }
-      render(); return { t: clock.t, stage: document.body.dataset.stage };
+      applyCam(); render(); return { t: clock.t, stage: document.body.dataset.stage };
     };
     window.__ready = true; return;
   }

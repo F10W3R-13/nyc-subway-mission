@@ -2,7 +2,7 @@
 // Times Sq–42 St (street → entrance → turnstiles → downtown platform), the ride, and the arrival.
 // Pauses at each decision so the players can talk (and look around with the mouse); ?auto plays straight through.
 import * as THREE from 'three';
-import { Q, RECORD, renderer, camera, clock, tween, wait, ease, easeOut, easeIn, smooth, lerp, cam, setShot, camTo, follow, onTick, explore, setExplore, show, start, vis, setStage, showToast, newRun, alive, bloom, W, H } from './core.js';
+import { Q, RECORD, renderer, camera, clock, tween, wait, ease, easeOut, easeIn, smooth, lerp, clamp, cam, setShot, camTo, follow, onTick, explore, setExplore, show, start, vis, setStage, showToast, newRun, alive, bloom, W, H } from './core.js';
 import { buildMap, KIDS } from './mapscene.js';
 import { buildStation, L } from './station.js';
 import { train, doors, arrive, depart, doorX, CAR, stripMapTex } from './train.js';
@@ -75,11 +75,11 @@ const kA = person(KIDS.A), kB = person(KIDS.B);
 // the two players stand out from the crowd: a coloured ring on the ground and a name tag over the head
 const MARK = { A: '#f0694a', B: '#3f7fe6' }, tags = [];
 function mark(p, who) {
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 40), new THREE.MeshBasicMaterial({ color: MARK[who], transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.2, 40), new THREE.MeshBasicMaterial({ color: MARK[who], transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.025; ring.renderOrder = 5; p.add(ring);
   const cv = document.createElement('canvas'); cv.width = 320; cv.height = 96; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false }));
-  tag.scale.set(0.05, 0.015, 1); tag.center.set(0.5, 0); tag.position.y = 0.66 + (who === 'B' ? 0.16 : 0); tag.renderOrder = 20; p.add(tag);
+  tag.scale.set(0.042, 0.0126, 1); tag.center.set(0.5, 0); tag.position.y = 0.61; tag.visible = false; tag.renderOrder = 20; p.add(tag);
   tags.push({ who, cv, tex, tag, ring });
 }
 function nameTags() {
@@ -91,18 +91,22 @@ function nameTags() {
   }
 }
 mark(kA, 'A'); mark(kB, 'B'); mark(hA, 'A'); mark(hB, 'B'); nameTags();
+const showTags = on => tags.forEach(t => (t.tag.visible = on)), showRings = on => tags.forEach(t => (t.ring.visible = on));
+const _ta = new THREE.Vector3(), _tb = new THREE.Vector3();
+onTick(() => { for (let i = 0; i < tags.length; i += 2) { const a = tags[i].tag, b = tags[i + 1].tag; if (!a.visible) continue; a.getWorldPosition(_ta).project(camera); b.getWorldPosition(_tb).project(camera);
+  const close = Math.abs(_ta.x - _tb.x) * W() / 2 < 96 && Math.abs(_ta.y - _tb.y) * H() / 2 < 30; b.center.y = close ? -1.08 : 0; } });
 // street scenes do not draw the rooms under the street (nothing to see there yet, and much less to render)
 function underground(scene, st, on) {
   const u = st.userData;
   if (!u.skirt) {   // with the rooms hidden the street stands on a plain solid block, like a model base
-    const m = new THREE.MeshStandardMaterial({ color: 0x3a4062, roughness: 0.95 }), y0 = -2, y1 = L.street - 0.12, h = y1 - y0, xa = L.x0 - 2, xb = L.x1 + 2;
+    const m = new THREE.MeshStandardMaterial({ color: 0x3a4062, roughness: 0.95 }), y0 = -2, y1 = L.mezzCeil, h = y1 - y0, xa = L.x0 - 1.98, xb = L.x1 + 1.98;   // stops under the street slab: no two faces share a plane
     u.skirt = new THREE.Group(); st.add(u.skirt);
-    for (const [w, d, x, z] of [[xb - xa, 0.3, 0, L.front - 0.15], [0.3, L.front - L.back + 2.3, xa + 0.15, (L.front + L.back - 2.3) / 2], [0.3, L.front - L.back + 2.3, xb - 0.15, (L.front + L.back - 2.3) / 2]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, (y0 + y1) / 2, z); u.skirt.add(b); }
+    for (const [w, d, x, z] of [[xb - xa, 0.3, 0, L.front - 0.17], [0.3, L.front - L.back + 2.3, xa + 0.15, (L.front + L.back - 2.3) / 2], [0.3, L.front - L.back + 2.3, xb - 0.15, (L.front + L.back - 2.3) / 2]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, (y0 + y1) / 2, z); u.skirt.add(b); }
   }
-  u.skirt.visible = !on;
-  if (!u.under) { scene.updateMatrixWorld(true); const b = new THREE.Box3(); u.under = st.children.filter(o => !o.isLight && (b.setFromObject(o), b.isEmpty() ? o.position.y < 8.5 : b.max.y < L.mezzCeil + 0.05)); }
+
+  if (!u.under) { scene.updateMatrixWorld(true); const b = new THREE.Box3(); u.under = st.children.filter(o => !o.isLight && o !== u.skirt && (b.setFromObject(o), b.isEmpty() ? o.position.y < 8.5 : b.max.y < L.mezzCeil + 0.05)); }
   if (u.underOn === on) return; u.underOn = on;
-  u.under.forEach(o => (o.visible = on));
+  u.under.forEach(o => (o.visible = on)); u.skirt.visible = !on;
   scene.children.forEach(o => { if (o.userData.isTrain) { if (!on) { o.userData.wasVis = o.visible; o.visible = false; } else if (o.userData.wasVis !== undefined) o.visible = o.userData.wasVis; } });
 }
 station.add(kA, kB);
@@ -143,9 +147,9 @@ herald.add(box(100, 4.4, 0.1, mat(0xffffff, { map: hsTile, roughness: 0.4 }), 0,
 for (let x = -48; x < 50; x += 5) herald.add(box(0.26, 4.4, 0.3, mat(0x2c3a33), x, 1.9, -3.3));
 const hsLight = new THREE.PointLight(0xfff0d6, 0, 30, 1.2); hsLight.position.set(0, 3, -3.5); ride.add(hsLight);
 const rideKids = [person(KIDS.A), person(KIDS.B)];
-rideKids[0].position.set(-2.35, 0, 0.55); rideKids[0].rotation.y = Math.PI * 0.85; rideKids[1].position.set(-1.6, 0, 0.6); rideKids[1].rotation.y = -Math.PI * 0.85;
+rideKids[0].position.set(-3.5, 0, 0.5); rideKids[0].rotation.y = Math.PI / 2 - 0.45; rideKids[1].position.set(-3.1, 0, -0.5); rideKids[1].rotation.y = Math.PI / 2 + 0.45;   // side by side in the seat bay, faces to the camera
 rideCar.add(...rideKids);
-rideKids[0].userData.parts.armR.rotation.x = -2.2; // holding the pole
+
 const rideState = { speed: 0, sway: 1 };
 onTick((dt, t) => {
   const v = rideState.speed;
@@ -221,10 +225,11 @@ function announce(text, sec = 4.5) { $('pat').textContent = text; vis('pa', true
 
 // a decision point: show the question, let them look around, wait for the talk to settle it
 async function ask(d, { until = null, look = true } = {}) {
-  G.decision = d; G.canLook = look; trip(d.step); objective(d); vis('dock', true); talk.ui.status(null);
+  G.decision = d; G.canLook = look; trip(d.step); objective(d); vis('dock', true); talk.ui.status(null); showTags(true);
   if (talk.mode === 'keys' && !RECORD) $('kbin').focus();
   const r = await decide(d, { until });
   G.decision = null; G.canLook = false;
+  showTags(false);
   if (explore.on) { setExplore(false); await wait(1.1); }
   await wait(r.timedOut ? 0.2 : 1.1);                    // let "…agrees ✓" be read before the scene moves
   objective(null); talk.ui.status(null); vis('hintb', false);
@@ -240,7 +245,7 @@ function toggleLook() { if (!G.canLook && !explore.on) { showToast('You can look
 explore.onChange = on => { $('look').classList.toggle('on', on); vis('hint', on); };
 let mapOpen = false;
 function toggleMap(on = !mapOpen) { if (on && !G.playing) return; mapOpen = on; $('mapb').classList.toggle('on', on); vis('mapov', on); }
-$('mapb').onclick = () => toggleMap(); $('mapov').onclick = () => toggleMap(false);
+$('mapb').onclick = () => toggleMap(); $('mapov').onclick = e => { if (e.target === $('mapov')) toggleMap(false); }; $('mapClose').onclick = () => toggleMap(false);
 $('hintk').onclick = () => { if (G.decision) hintNow(G.decision); else showToast('Hints appear when you have something to decide'); };
 addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
@@ -264,7 +269,7 @@ function speak(text) { if (!soundOn || !('speechSynthesis' in window)) return; c
 // =================== transitions ===================
 function wipe(closing, cx, cy, sec = 0.6, label = '') {
   const el = $('wipe'), max = Math.hypot(W(), H()); $('wipet').textContent = label;
-  return tween(sec, k => { const r = closing ? (1 - k) * max : k * max; el.style.clipPath = `circle(${r}px at ${cx}px ${cy}px)`; el.style.opacity = 1; }, smooth)
+  return tween(sec, k => { const r = closing ? (1 - k) * max : k * max; el.style.background = `radial-gradient(circle at ${cx}px ${cy}px, transparent ${Math.max(0, r - 1)}px, #1b2142 ${r}px)`; el.style.opacity = 1; $('wipet').style.opacity = r < 60 ? 1 : 0; }, smooth)
     .then(() => { if (!closing) el.style.opacity = 0; });
 }
 // the train doors close over the screen, then open on the next scene
@@ -284,6 +289,7 @@ const SHOT = {
   stairsSt: { pos: [9.5, 8.2, 14.5], look: [12.5, 6.8, 0.5], fov: 38 },
   mezz:     { pos: [8.5, 7.0, 13], look: [4, 6.0, -1], fov: 36, explore: { minDist: 3, maxDist: 22, maxPolar: 1.62, box: box3([-14, 4.8, -15], [16, 8.6, 5]), cam: [[-14, 5.3, -14], [16, 8.2, 20]] } },
   gatePOV:  { pos: [9.8, 7.5, 2.6], look: [2.8, 5.6, -0.4], fov: 40, explore: { minDist: 3, maxDist: 22, maxPolar: 1.62, box: box3([-14, 4.8, -15], [16, 8.6, 5]), cam: [[-14, 5.3, -14], [16, 8.2, 20]] } },
+  mezzIn:   { pos: [3.5, 6.9, 10.5], look: [9.2, 5.9, 0.4], fov: 40 },
   streetHigh: { pos: [5, 27, 46], look: [3, 10.5, -3], fov: 36 },
   streetWide: { pos: [3, 15.2, 36], look: [3, 11.9, 0], fov: 40, explore: { minDist: 4, maxDist: 44, maxPolar: 1.5, box: box3([-26, 9, -16], [26, 14, 5]), cam: [[-28, 9.9, -5], [32, 24, 40]] } },
   e2:       { pos: [-12.6, 12.3, 9.2], look: [-16.6, 10.7, -0.4], fov: 36, explore: { minDist: 4, maxDist: 30, maxPolar: 1.5, box: box3([-26, 9, -16], [26, 14, 5]), cam: [[-28, 9.9, -5], [32, 24, 26]] } },
@@ -303,7 +309,7 @@ const SHOT = {
   hsMeet:   { pos: [23.6, 11.4, 6.6], look: [20.2, 10.3, 1.0], fov: 36 },
   hsEnd:    { pos: [6, 24, 58], look: [4, 4.5, -4], fov: 30, explore: { minDist: 14, maxDist: 70, maxPolar: 1.7, minAz: -1.2, maxAz: 1.2, box: box3([-26, -1, -14], [26, 12, 4]) } },
   rideIn:   { pos: [2.8, 1.7, 1.05], look: [-1.8, 1.3, -1.0], fov: 50, explore: { minDist: 0.6, maxDist: 4, maxPolar: 1.75, box: box3([-7.5, 0.6, -1.0], [7.5, 2.4, 1.0]), cam: [[-7.5, 0.8, -1.0], [7.5, 2.6, 1.1]] } },
-  rideKids: { pos: [1.7, 1.7, -0.85], look: [-2.0, 1.15, 0.5], fov: 46, explore: { minDist: 0.6, maxDist: 4, maxPolar: 1.75, box: box3([-7.5, 0.6, -1.0], [7.5, 2.4, 1.0]), cam: [[-7.5, 0.8, -1.0], [7.5, 2.6, 1.1]] } },
+  rideKids: { pos: [-0.55, 1.5, 0.0], look: [-3.3, 1.22, 0], fov: 52, explore: { minDist: 0.6, maxDist: 4, maxPolar: 1.75, box: box3([-7.5, 0.6, -1.0], [7.5, 2.4, 1.0]), cam: [[-7.5, 0.8, -1.0], [7.5, 2.6, 1.1]] } },
 };
 mapScene.userData.SHOT.wide.explore = mapScene.userData.SHOT.wide.explore;
 explore.hotspots = [...SU.hot.map(h => ({ ...h, scene: station })), ...HU.hot.map(h => ({ ...h, scene: heraldSc }))];
@@ -311,10 +317,30 @@ explore.hotspots = [...SU.hot.map(h => ({ ...h, scene: station })), ...HU.hot.ma
 const MS = mapScene.userData;
 const kidA = () => (active.scene === station ? kA : active.scene === ride ? rideKids[0] : active.scene === heraldSc ? hA : MS.pawns[0]);
 const kidB = () => (active.scene === station ? kB : active.scene === ride ? rideKids[1] : active.scene === heraldSc ? hB : MS.pawns[1]);
-$('mapov').prepend(MS.mapCanvas);
+$('mapwrap').prepend(MS.mapCanvas);
+// notes on the pocket map: pens, a highlighter and an eraser; the drawing stays for the whole trip
+const INK = { strokes: [], pen: '#e23b2e', cur: null };
+{
+  const ink = $('ink'), x = ink.getContext('2d'); ink.width = MS.mapCanvas.width; ink.height = MS.mapCanvas.height;
+  const style = p => (p === 'marker' ? { c: '#ffd83a', w: 30, a: 0.4 } : p === 'eraser' ? { c: '#000', w: 46, a: 1, erase: true } : { c: p, w: 7, a: 1 });
+  const stroke = st => { x.save(); x.globalCompositeOperation = st.erase ? 'destination-out' : 'source-over'; x.globalAlpha = st.a; x.strokeStyle = x.fillStyle = st.c; x.lineWidth = st.w; x.lineCap = x.lineJoin = 'round';
+    x.beginPath(); if (st.pts.length === 1) { x.arc(st.pts[0][0], st.pts[0][1], st.w / 2, 0, 7); x.fill(); } else { st.pts.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py))); x.stroke(); } x.restore(); };
+  INK.redraw = () => { x.clearRect(0, 0, ink.width, ink.height); INK.strokes.forEach(stroke); };
+  const at = e => { const r = ink.getBoundingClientRect(); return [(e.clientX - r.left) * ink.width / r.width, (e.clientY - r.top) * ink.height / r.height]; };
+  ink.addEventListener('pointerdown', e => { ink.setPointerCapture(e.pointerId); INK.cur = { ...style(INK.pen), pts: [at(e)] }; INK.strokes.push(INK.cur); INK.redraw(); });
+  ink.addEventListener('pointermove', e => { if (!INK.cur) return; INK.cur.pts.push(at(e)); INK.redraw(); });
+  const end = () => (INK.cur = null); ink.addEventListener('pointerup', end); ink.addEventListener('pointercancel', end);
+  $('maptools').querySelectorAll('[data-pen]').forEach(b => (b.onclick = () => { INK.pen = b.dataset.pen; $('maptools').querySelectorAll('[data-pen]').forEach(o => o.classList.toggle('on', o === b)); }));
+  $('inkUndo').onclick = () => { INK.strokes.pop(); INK.redraw(); }; $('inkClear').onclick = () => { INK.strokes.length = 0; INK.redraw(); };
+  addEventListener('keydown', e => { if (mapOpen && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('inkUndo').click(); } });
+}
 // a short dip to dark for "a few minutes later" and for long walks nobody needs to watch
 async function dip(text = '', hold = 0.9) { const el = $('dip'); el.textContent = text; await tween(0.35, k => (el.style.opacity = k)); return async () => { await wait(hold); await tween(0.45, k => (el.style.opacity = 1 - k)); }; }
-const turnstile = (U, lane, dir = 1) => { const rot = U.rotors.reduce((b, r) => (Math.abs(r.z - lane) < Math.abs(b.z - lane) ? r : b)); return tween(0.7, kk => (rot.rotor.rotation.x = dir * kk * Math.PI * 2 / 3)).then(() => (rot.rotor.rotation.x = 0)); };
+// the arm turns exactly as far as the rider has pushed it: one third of a turn per person, and it stays there (a tripod looks the same after 120 degrees)
+const turnstile = (U, lane, kid, dir = 1) => new Promise(res => {
+  const r = U.rotors.reduce((b, c) => (Math.abs(c.z - lane) < Math.abs(b.z - lane) ? c : b)), base = r.turns * Math.PI * 2 / 3;
+  const off = onTick(() => { const k = clamp(dir * (r.x + dir * 0.32 - kid.position.x) / 0.8); r.rotor.rotation.y = base + dir * smooth(k) * Math.PI * 2 / 3; if (k >= 1) { r.turns += dir; off(); res(); } });
+});
 function setClock(rows) { SU.rows.length = 0; SU.rows.push(...rows); SU.drawClock(0); }
 
 // =================== the trip ===================
@@ -324,7 +350,7 @@ async function run() {
   ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'hintb', 'doors', 'title', 'setup', 'result', 'report'].forEach(k => vis(k, false));
   $('wipe').style.opacity = 0; $('dip').style.opacity = 0; $('dwl').style.display = $('dwr').style.display = 'none';
   Object.assign(G, { min: MISSION.startMin, legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: 'Q', decision: null, playing: true, t0: clock.t });
-  phonePin = false; showPhone(false); resetTalk(); $('msgs').innerHTML = ''; $('time').textContent = $('phonet').textContent = fmt(G.min); idleCaption(); setKbWho('A');
+  INK.strokes.length = 0; INK.redraw(); phonePin = false; showPhone(false); resetTalk(); $('msgs').innerHTML = ''; $('time').textContent = $('phonet').textContent = fmt(G.min); idleCaption(); setKbWho('A');
   $('na').textContent = nm('A'); $('nb').textContent = nm('B');
   // reset actors
   kA.position.set(21.2, SY, 1.6); kB.position.set(22.0, SY, 0.4); kA.rotation.y = kB.rotation.y = -Math.PI / 2;
@@ -332,12 +358,14 @@ async function run() {
   for (const t of [qTrain, rTrain, wTrain, rides.Q.train, rides.R.train]) for (const s of [-1, 1]) doors(t, s, false, 0.01);
   setClock([{ r: 'Q', d: 'Coney Island', m: 2 }, { r: 'R', d: 'Bay Ridge–95 St', m: 5 }, { r: 'N', d: 'Coney Island', m: 7 }]);
   emma.visible = true; HU.pole.visible = true; hTrain.visible = true;
-  MS.pawns.forEach((p, i) => p.position.set(MS.tW.x + (i ? 0.95 : 0.4), 0.03, MS.tW.z + 0.75));
+  MS.pawns.forEach((p, i) => p.position.set(MS.tW.x + (i ? 0.85 : 0.25), 0.03, MS.tW.z - 0.7));
 
   // ---------- 1. the paper map ----------
   show(mapScene); setShot(MS.SHOT.wide); setStage('map'); trip(1); vis('top', true);
   MS.setFold(1, 1.6); await wait(0.35); if (!ok()) return;
-  await tween(1.5, k => MS.setFold(1 - k, 1.6 * (1 - k) * (1 - k)), k => 1 - Math.pow(1 - k, 3) * Math.cos(k * 4.2)); MS.setFold(0, 0);
+  [...MS.pawns, MS.ring].forEach(o => (o.visible = false));
+  await tween(1.7, k => MS.setFold(1 - k, 1.6 * (1 - k) * (1 - k)), easeOut); MS.setFold(0, 0);
+  [...MS.pawns, MS.ring].forEach(o => (o.visible = true)); await tween(0.4, k => { MS.pawns.forEach(p => p.scale.setScalar(1.9 * k)); MS.ring.scale.setScalar(k); }, k => 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2));
   phonePin = true; await emmaSays(...EMMA.intro); if (!ok()) return;
   for (;;) {
     const r = await ask(D.map); if (!ok()) return;
@@ -374,8 +402,9 @@ async function run() {
   const stz = L.stStair.z;
   const wA = walkPath(kA, [[17.6, SY, stz + 0.45], [16.6, SY, stz + 0.45], [9.4, MZ, stz + 0.45], [6.6, MZ, 0.06]], 1.55);
   const wB = wait(0.5).then(() => walkPath(kB, [[17.9, SY, stz - 0.35], [16.6, SY, stz - 0.35], [9.4, MZ, stz - 0.35], [6.8, MZ, -1.26]], 1.55));
-  underground(station, ST, true);
-  await wait(1.6); camTo(SHOT.stairsSt, 3.0); await wait(3.2); camTo(SHOT.mezz, 3.0); trip(3);
+  await until(() => kB.position.y < SY - 1.3); if (!ok()) return;
+  { const back = await dip('', 0.15); underground(station, ST, true); setShot(SHOT.mezzIn); trip(3); await back(); }
+  camTo(SHOT.mezz, 2.6);
   await Promise.all([wA, wB]); addMin(1); if (!ok()) return;
 
   // ---------- 3. the turnstiles ----------
@@ -385,14 +414,15 @@ async function run() {
     if (r.choice === 'ask') { showToast('<b>Station agent</b> · “Just tap your phone or card on the reader.”'); await wait(2.4); }
     leg(true, 'Tapped in at the turnstile', r);
   }
-  await Promise.all([walkPath(kA, [[4.25, MZ, 0.06]], 1.3, { face: -Math.PI / 2 }), walkPath(kB, [[4.45, MZ, -1.26]], 1.3, { face: -Math.PI / 2 })]);
+  await Promise.all([walkPath(kA, [[3.8, MZ, 0.06]], 1.3, { face: -Math.PI / 2 }), walkPath(kB, [[4.3, MZ, -1.26]], 1.3, { face: -Math.PI / 2 })]);
   for (const [k, lane] of [[kA, 0.06], [kB, -1.26]]) {
-    gesture(k, 'tap', 1.0);
+    if (k === kB) await walkPath(kB, [[3.8, MZ, -1.26]], 1.3, { face: -Math.PI / 2 });
+    gesture(k, 'tap', 1.0, 'armL');
     const g = SU.gates.children.reduce((b, c) => (Math.abs(c.position.z - (lane - 0.66)) < Math.abs(b.position.z - (lane - 0.66)) ? c : b));
     const rd = g.userData.reader;
     tween(0.9, k2 => rd.material.color.setRGB(lerp(1, 0.55, k2 < 0.5 ? k2 * 2 : 2 - k2 * 2), 1, lerp(1, 0.6, k2 < 0.5 ? k2 * 2 : 2 - k2 * 2)));
     showToast('<b>GO</b> · fare paid'); beep();
-    await wait(0.7); turnstile(SU, lane);
+    await wait(0.6); turnstile(SU, lane, k);
     await walkPath(k, [[1.6, MZ, lane]], 1.3);
   }
   if (!ok()) return;
@@ -434,7 +464,7 @@ async function run() {
       const sB = wait(0.45).then(() => walkPath(kB, [[-2.4, MZ, -0.42], [-10.6, 0, -0.42], [-14.5, 0, -1.55]], 1.5, { face: Math.PI }));
       await wait(1.2); camTo(SHOT.stairDn, 3.2); await wait(3.3); camTo(SHOT.platWide, 2.6);
       // an uptown N rolls through behind the columns, so the other side is felt, not just seen
-      arrive(nTrain, -40, 7.5).then(() => wait(2)).then(() => depart(nTrain, -90, 6));
+      nTrain.position.x = 70; tween(5.5, k => (nTrain.position.x = 70 - 190 * k), k => k);
       await Promise.all([sA, sB]); if (!ok()) return;
     }
   }
@@ -448,7 +478,7 @@ async function run() {
     const surprise = route === 'Q' && (r.event === 'delayQ' || talk.mode === 'demo' || (!r.event && Math.random() < 0.65));
     if (surprise) {
       leg(true, 'Chose the Q express', r);
-      chime(); setClock([{ r: 'R', d: 'Bay Ridge–95 St', m: 5 }, { r: 'N', d: 'Coney Island', m: 7 }, { r: 'Q', d: 'Coney Island · delayed', m: 12 }]);
+      chime(); setClock([{ r: 'R', d: 'Bay Ridge–95 St', m: 5 }, { r: 'N', d: 'Coney Island', m: 7 }, { r: 'Q', d: 'Coney Island', m: 12, late: true }]);
       G.events.push({ kind: 'delay', title: 'The Q is delayed' });
       await announce('Attention, please. Downtown Q trains are delayed because of signal problems. We apologize for the inconvenience.', 6); if (!ok()) return;
       const q = await ask(D.delay); if (!ok()) return;
@@ -470,7 +500,7 @@ async function run() {
     camTo(SHOT.board, 1.8);
     await Promise.all([walkPath(kA, [[dX + 0.2, 0, -2.0], [dX + 0.2, 0, -3.6]], 1.4), wait(0.35).then(() => walkPath(kB, [[dX - 0.3, 0, -2.0], [dX - 0.3, 0, -3.5]], 1.4))]);
   } else {
-    const b = await dip('5 minutes later'); addMin(5); setClock([{ r: 'R', d: 'Bay Ridge–95 St', m: 0 }, { r: 'N', d: 'Coney Island', m: 2 }, { r: 'Q', d: 'Coney Island · delayed', m: 7 }]);
+    const b = await dip('5 minutes later'); addMin(5); setClock([{ r: 'R', d: 'Bay Ridge–95 St', m: 0 }, { r: 'N', d: 'Coney Island', m: 2 }, { r: 'Q', d: 'Coney Island', m: 7, late: true }]);
     kA.position.set(-13.6, 0, 0.9); kB.position.set(-14.5, 0, 0.8); kA.rotation.y = kB.rotation.y = 0; setShot(SHOT.platLocal);
     await b(); rumble(6.5);
     const stopX = -13.6 - rTrain.userData.cars[2].position.x - (-2.0);
@@ -535,7 +565,7 @@ async function run() {
   hA.position.set(hx + 0.2, 0, onTrain ? -3.5 : -1.2); hB.position.set(hx - 0.3, 0, onTrain ? -3.7 : -1.4); hA.rotation.y = hB.rotation.y = 0;
   emma.position.set(21.4, SY, 2.4); emma.rotation.y = -Math.PI / 2;
   if (off) await doorWipe(false, 0.6); else await wipe(false, W() / 2, H() / 2, 0.6);
-  await Promise.all([walkPath(hA, [[hx + 0.2, 0, -1.2], [-15.0, 0, -0.6]], 1.4, { face: 0 }), wait(0.3).then(() => walkPath(hB, [[hx - 0.3, 0, -1.4], [-16.0, 0, -1.0]], 1.4, { face: 0 }))]);
+  await Promise.all([walkPath(hA, [[hx + 0.2, 0, -1.2], [-13.9, 0, 0.3]], 1.4, { face: 0 }), wait(0.3).then(() => walkPath(hB, [[hx - 0.3, 0, -1.4], [-12.9, 0, 0.1]], 1.4, { face: 0 }))]);
   if (!ok()) return;
   if (onTrain) doors(hTrain, 1, false, 1.4).then(() => depart(hTrain, 90, 7));
   await camTo(SHOT.hsExits, 1.8);
@@ -559,20 +589,20 @@ async function run() {
     leg(true, 'Took the 34 St exit', ex);
     gesture(hA, 'point', 1.2); await wait(0.5);
     const uA = walkPath(hA, [[-10.8, 0, 0.42], [-2.4, MZ, 0.42], [1.6, MZ, 0.06], [4.6, MZ, 0.06], [9.4, MZ, 0.95], [16.6, SY, 0.95], [19.4, SY, 1.9]], 1.5, { face: Math.PI / 2 });
-    const uB = wait(0.45).then(() => walkPath(hB, [[-10.8, 0, -0.42], [-2.4, MZ, -0.42], [1.6, MZ, -1.26], [4.6, MZ, -1.26], [9.4, MZ, 0.2], [16.6, SY, 0.2], [19.2, SY, 0.9]], 1.5, { face: Math.PI / 2 }));
+    const uB = wait(0.45).then(() => walkPath(hB, [[-10.8, 0, -0.42], [-2.4, MZ, -0.42], [1.6, MZ, -1.26], [4.6, MZ, -1.26], [9.4, MZ, 0.2], [16.6, SY, 0.2], [18.6, SY, 2.9]], 1.5, { face: Math.PI / 2 }));
     await wait(1.0); camTo(SHOT.hsUp, 3.0); await wait(4.2); camTo(SHOT.hsGates, 3.0);
-    for (const lane of [0.06, -1.26]) wait(lane > 0 ? 1.6 : 2.2).then(() => turnstile(HU, lane, -1));
-    await until(() => hA.position.x > 7.5); camTo(SHOT.hsStreet, 3.4, ease, 1.5);
+    turnstile(HU, 0.06, hA, -1); turnstile(HU, -1.26, hB, -1);
+    await until(() => hA.position.x > 12.5); camTo(SHOT.hsStreet, 2.6, ease, 1.5);
     await Promise.all([uA, uB]); addMin(2); if (!ok()) return;
   }
 
   // ---------- Emma ----------
   await camTo(SHOT.hsMeet, 1.6);
-  gesture(emma, 'wave', 2.2); await wait(0.4); gesture(hA, 'wave', 1.8); gesture(hB, 'wave', 1.6);
+  emma.rotation.y = Math.atan2(hA.position.x - emma.position.x, hA.position.z - emma.position.z); gesture(emma, 'wave', 2.2); await wait(0.4); gesture(hA, 'wave', 1.8); gesture(hB, 'wave', 1.6);
   trip(7); await wait(2.2); if (!ok()) return;
   G.playing = false; G.seconds = Math.round(clock.t - G.t0);
-  camTo(SHOT.hsEnd, 4.0, ease, 3);
-  await wait(1.6); showResult();
+  showTags(false); showRings(false); vis('top', false); showPhone(false);
+  await camTo(SHOT.hsEnd, 3.2, ease, 3); await wait(0.6); showResult();
   window.__done = true;
 }
 
@@ -621,7 +651,7 @@ function toTitle() {
   ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'hintb', 'doors', 'setup', 'result', 'report', 'top'].forEach(k => vis(k, false));
   $('dip').style.opacity = 0; $('wipe').style.opacity = 0;
   show(mapScene); setStage('title'); MS.setFold(0, 0); const tp = MS.tW; setShot({ pos: [tp.x + 6.2, 4.2, tp.z + 7.2], look: [tp.x - 2.6, 0.2, tp.z - 0.6], fov: 30 });
-  MS.pawns.forEach((p, i) => p.position.set(tp.x + (i ? 0.95 : 0.4), 0.03, tp.z + 0.75));
+  MS.pawns.forEach((p, i) => p.position.set(tp.x + (i ? 0.85 : 0.25), 0.03, tp.z - 0.7)); [...MS.pawns, MS.ring].forEach(o => (o.visible = true)); MS.pawns.forEach(p => p.scale.setScalar(1.9)); MS.ring.scale.setScalar(1);
   titleDrift?.(); const t0 = clock.t; titleDrift = onTick(() => { if (document.body.dataset.stage !== 'title') return; const a = (clock.t - t0) * 0.05; cam.pos.set(tp.x + 6.2 + Math.sin(a) * 0.9, 4.2, tp.z + 7.2 + Math.cos(a) * 0.5); });
   vis('title', true);
 }

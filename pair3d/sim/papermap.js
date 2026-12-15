@@ -24,11 +24,11 @@ export const STATIONS = {
   pa:      { name: '42 St–Port Authority', x: AVE['8 Av'], y: st(42), all: true, dx: -20, dy: 40, align: 'right' },
   rock:    { name: '47–50 Sts–Rockefeller Ctr', x: AVE['6 Av'], y: st(48.5), all: true, dx: 22, dy: 6 },
   bryant:  { name: '42 St–Bryant Pk', x: AVE['6 Av'], y: st(42), all: true, dx: 22, dy: 36 },
-  fifth:   { name: '5 Av', x: AVE['5 Av'], y: st(42), all: false, dx: 14, dy: 24 },
+  fifth:   { name: '5 Av', x: AVE['5 Av'], y: st(42), all: false, dx: 0, dy: 64, align: 'center' },
   gc:      { name: 'Grand Central–42 St', x: 1250, y: st(42), all: true, dx: 22, dy: -24 },
   herald:  { name: '34 St–Herald Sq', x: AVE['6 Av'], y: st(34), all: true, dx: 24, dy: -14 },
-  penn7:   { name: '34 St–Penn Station', x: AVE['7 Av'], y: st(34), all: true, dx: 20, dy: 32 },
-  penn8:   { name: '34 St–Penn Station', x: AVE['8 Av'], y: st(34), all: true, dx: -20, dy: -16, align: 'right' },
+  penn7:   { name: '', x: AVE['7 Av'], y: st(34), all: true, dx: 0, dy: 0 },   // one label (at 8 Av) names both Penn Station stops, like the real map
+  penn8:   { name: '34 St–Penn Station', x: AVE['8 Av'], y: st(34), all: true, dx: 80, dy: 40, align: 'center' },
   hy:      { name: '34 St–Hudson Yards', x: 230, y: st(34), all: true, dx: 0, dy: 40, align: 'center' },
   s50a:    { name: '50 St', x: AVE['8 Av'], y: st(50), all: false, dx: -16, dy: 6, align: 'right' },
   s50_1:   { name: '50 St', x: 590, y: st(50), all: false, dx: -16, dy: 6, align: 'right' },
@@ -85,11 +85,12 @@ export function drawMap(folds = 4) {
   for (const a in AVE) { x.lineWidth = 6; x.beginPath(); x.moveTo(AVE[a], 0); x.lineTo(AVE[a], MAP_H); x.stroke(); }
   x.lineWidth = 6; x.beginPath(); x.moveTo(505, st(59)); x.lineTo(650, st(45)); x.lineTo(AVE['6 Av'], st(34)); x.lineTo(AVE['5 Av'], st(23)); x.lineTo(AVE['5 Av'] + 40, st(21)); x.stroke(); // Broadway
   // street and avenue names, small grey, like the real map
-  x.fillStyle = '#8a8574'; font('600', 17); x.textBaseline = 'middle';
+  x.fillStyle = '#8a8574'; font('600', 20); x.textBaseline = 'middle';
   for (let n = 24; n <= 56; n += 2) { x.textAlign = 'left'; x.fillText(`W ${n} St`, 104, st(n) - 11); x.textAlign = 'right'; x.fillText(`E ${n} St`, 1838, st(n) - 11); }
-  for (const n of [23, 34, 42, 57]) { font('700', 18); x.fillStyle = '#6f6a5a'; x.textAlign = 'left'; x.fillText(`W ${n} St`, 104, st(n) - 12); x.textAlign = 'right'; x.fillText(`E ${n} St`, 1838, st(n) - 12); x.fillStyle = '#8a8574'; font('600', 17); }
+  for (const n of [23, 34, 42, 57]) { font('700', 22); x.fillStyle = '#6f6a5a'; x.textAlign = 'left'; x.fillText(`W ${n} St`, 104, st(n) - 12); x.textAlign = 'right'; x.fillText(`E ${n} St`, 1838, st(n) - 12); x.fillStyle = '#8a8574'; font('600', 20); }
   x.save(); x.fillStyle = '#7d786a'; font('700', 17);
   for (const a in AVE) { x.save(); x.translate(AVE[a] + 7, 60); x.rotate(Math.PI / 2); x.textAlign = 'left'; x.fillText(a, 0, 0); x.restore(); x.save(); x.translate(AVE[a] + 7, MAP_H - 150); x.rotate(Math.PI / 2); x.fillText(a, 0, 0); x.restore(); }
+  x.textAlign = 'left'; font('700', 21); for (const a of ['8 Av', '7 Av', '6 Av', '5 Av', 'Park Av', '2 Av']) if (AVE[a]) for (const n of [38.4, 30.6]) x.fillText(a, AVE[a] + 9, st(n));   // avenue names again where the players are looking
   x.save(); x.translate(586, st(47.6)); x.rotate(-0.72); x.textAlign = 'center'; x.fillText('Broadway', 0, -10); x.restore();
   x.restore();
   x.fillStyle = '#5f9cbf'; font('italic 600', 30); x.textAlign = 'center';
@@ -112,8 +113,8 @@ export function drawMap(folds = 4) {
   // station names with a paper-coloured halo
   for (const id in STATIONS) {
     const s = STATIONS[id];
-    font(s.all ? '700' : '600', s.all ? 21 : 18); x.textAlign = s.align || 'left'; x.textBaseline = 'middle';
-    x.lineWidth = 6; x.strokeStyle = '#f3eedd'; x.lineJoin = 'round';
+    font(s.all ? '700' : '600', s.all ? 27 : 22); x.textAlign = s.align || 'left'; x.textBaseline = 'middle';
+    x.lineWidth = 8; x.strokeStyle = '#f3eedd'; x.lineJoin = 'round';
     x.strokeText(s.name, s.x + s.dx, s.y + s.dy); x.fillStyle = '#1a1a1a'; x.fillText(s.name, s.x + s.dx, s.y + s.dy);
   }
   // route bullets next to each line, like the map's line labels
