@@ -147,7 +147,7 @@ herald.add(box(100, 4.4, 0.1, mat(0xffffff, { map: hsTile, roughness: 0.4 }), 0,
 for (let x = -48; x < 50; x += 5) herald.add(box(0.26, 4.4, 0.3, mat(0x2c3a33), x, 1.9, -3.3));
 const hsLight = new THREE.PointLight(0xfff0d6, 0, 30, 1.2); hsLight.position.set(0, 3, -3.5); ride.add(hsLight);
 const rideKids = [person(KIDS.A), person(KIDS.B)];
-rideKids[0].position.set(-3.5, 0, 0.5); rideKids[0].rotation.y = Math.PI / 2 - 0.45; rideKids[1].position.set(-3.1, 0, -0.5); rideKids[1].rotation.y = Math.PI / 2 + 0.45;   // side by side in the seat bay, faces to the camera
+rideKids[0].position.set(-4.7, 0, 0.52); rideKids[0].rotation.y = Math.PI / 2 - 0.45; rideKids[1].position.set(-4.3, 0, -0.52); rideKids[1].rotation.y = Math.PI / 2 + 0.45;   // side by side in the seat bay, faces to the camera
 rideCar.add(...rideKids);
 
 const rideState = { speed: 0, sway: 1 };
@@ -291,7 +291,7 @@ const SHOT = {
   gatePOV:  { pos: [9.8, 7.5, 2.6], look: [2.8, 5.6, -0.4], fov: 40, explore: { minDist: 3, maxDist: 22, maxPolar: 1.62, box: box3([-14, 4.8, -15], [16, 8.6, 5]), cam: [[-14, 5.3, -14], [16, 8.2, 20]] } },
   mezzIn:   { pos: [3.5, 6.9, 10.5], look: [9.2, 5.9, 0.4], fov: 40 },
   streetHigh: { pos: [5, 27, 46], look: [3, 10.5, -3], fov: 36 },
-  streetWide: { pos: [3, 15.2, 36], look: [3, 11.9, 0], fov: 40, explore: { minDist: 4, maxDist: 44, maxPolar: 1.5, box: box3([-26, 9, -16], [26, 14, 5]), cam: [[-28, 9.9, -5], [32, 24, 40]] } },
+  streetWide: { pos: [1, 13.4, 31], look: [1, 14.0, 0], fov: 44, explore: { minDist: 4, maxDist: 44, maxPolar: 1.5, box: box3([-26, 9, -16], [26, 14, 5]), cam: [[-28, 9.9, -5], [32, 24, 40]] } },
   e2:       { pos: [-12.6, 12.3, 9.2], look: [-16.6, 10.7, -0.4], fov: 36, explore: { minDist: 4, maxDist: 30, maxPolar: 1.5, box: box3([-26, 9, -16], [26, 14, 5]), cam: [[-28, 9.9, -5], [32, 24, 26]] } },
   utStair:  { pos: [3.2, 7.6, -6.2], look: [-4.2, 5.4, -10.3], fov: 40 },
   utPlat:   { pos: [-9.7, 2.6, -5.9], look: [-13.6, 1.9, -11.4], fov: 54, explore: { minDist: 2, maxDist: 14, maxPolar: 1.62, box: box3([-25, 0, -14], [25, 4.2, -7]), cam: [[-25, 0.5, -12.4], [25, 3.9, -5.7]] } },
@@ -309,7 +309,7 @@ const SHOT = {
   hsMeet:   { pos: [23.6, 11.4, 6.6], look: [20.2, 10.3, 1.0], fov: 36 },
   hsEnd:    { pos: [6, 24, 58], look: [4, 4.5, -4], fov: 30, explore: { minDist: 14, maxDist: 70, maxPolar: 1.7, minAz: -1.2, maxAz: 1.2, box: box3([-26, -1, -14], [26, 12, 4]) } },
   rideIn:   { pos: [2.8, 1.7, 1.05], look: [-1.8, 1.3, -1.0], fov: 50, explore: { minDist: 0.6, maxDist: 4, maxPolar: 1.75, box: box3([-7.5, 0.6, -1.0], [7.5, 2.4, 1.0]), cam: [[-7.5, 0.8, -1.0], [7.5, 2.6, 1.1]] } },
-  rideKids: { pos: [-0.55, 1.5, 0.0], look: [-3.3, 1.22, 0], fov: 52, explore: { minDist: 0.6, maxDist: 4, maxPolar: 1.75, box: box3([-7.5, 0.6, -1.0], [7.5, 2.4, 1.0]), cam: [[-7.5, 0.8, -1.0], [7.5, 2.6, 1.1]] } },
+  rideKids: { pos: [-0.55, 1.55, 0.0], look: [-4.5, 1.05, 0], fov: 50, explore: { minDist: 0.6, maxDist: 4, maxPolar: 1.75, box: box3([-7.5, 0.6, -1.0], [7.5, 2.4, 1.0]), cam: [[-7.5, 0.8, -1.0], [7.5, 2.6, 1.1]] } },
 };
 mapScene.userData.SHOT.wide.explore = mapScene.userData.SHOT.wide.explore;
 explore.hotspots = [...SU.hot.map(h => ({ ...h, scene: station })), ...HU.hot.map(h => ({ ...h, scene: heraldSc }))];
