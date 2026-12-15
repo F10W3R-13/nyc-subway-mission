@@ -80,9 +80,38 @@ const SHOTS = {
   result: { t: [2.6, 2.4, 5.2], dist: 30, el: 24, az: -22, fov: 24, focus: 0.5, band: 0.12, blur: 3.6 },
 };
 let shot = SHOTS.play, orbit = 0;
+// live camera state; shots and beats tween it
+const cam = { t: [...SHOTS.play.t], dist: 52, el: 58, az: -10, fov: 22, focus: 0.47, band: 0.22, blur: 2.6 };
+let camAnim = null, follow = null;
+const ease = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+function camTo(spec, ms = 1500) {
+  const to = { ...cam, ...spec, t: spec.t ? [...spec.t] : [...cam.t] };
+  if (STILL || !ms) { Object.assign(cam, to); camAnim = null; applyCam(); return Promise.resolve(); }
+  const from = { ...cam, t: [...cam.t] };
+  return new Promise(res => (camAnim = { from, to, t0: performance.now(), ms, res }));
+}
+function stepCam(now) {
+  if (camAnim) {
+    const { from, to, t0, ms, res } = camAnim, k = ease(Math.min(1, (now - t0) / ms));
+    for (const key of ['dist', 'el', 'az', 'fov', 'focus', 'band', 'blur']) cam[key] = from[key] + (to[key] - from[key]) * k;
+    for (let i = 0; i < 3; i++) cam.t[i] = from.t[i] + (to.t[i] - from.t[i]) * k;
+    if (k >= 1) { camAnim = null; res(); }
+  } else if (follow) {
+    const p = follow.position; cam.t[0] += (p.x + 0.24 - cam.t[0]) * 0.08; cam.t[2] += (p.z - cam.t[2]) * 0.08; cam.t[1] += (0.3 - cam.t[1]) * 0.08;
+  }
+  applyCam();
+}
+function applyCam() {
+  Object.assign(shot, {}); placeCamera();
+  if (typeof tsH !== 'undefined') {
+    tsH.uniforms.focus.value = tsV.uniforms.focus.value = cam.focus;
+    tsH.uniforms.band.value = tsV.uniforms.band.value = cam.band;
+    tsH.uniforms.amount.value = tsV.uniforms.amount.value = cam.blur;
+  }
+}
 function placeCamera() {
-  target.set(...shot.t); camera.fov = shot.fov; camera.updateProjectionMatrix();
-  const dist = shot.dist, el = THREE.MathUtils.degToRad(shot.el), az = THREE.MathUtils.degToRad(shot.az + orbit);
+  target.set(...cam.t); camera.fov = cam.fov; camera.updateProjectionMatrix();
+  const dist = cam.dist, el = THREE.MathUtils.degToRad(cam.el), az = THREE.MathUtils.degToRad(cam.az + orbit);
   camera.position.set(
     target.x + dist * Math.cos(el) * Math.sin(az),
     target.y + dist * Math.sin(el),
@@ -486,6 +515,7 @@ const stage = {
   reset() { [...this.closed].forEach(id => this.closeStation(id, false)); [...this.suspended].forEach(id => this.suspendLine(id, false)); },
   // where to anchor a callout for an event target (station or line)
   anchor(target) {
+    if (this.event && this.event.target === target && this.event.at) return this.event.at;
     if (ST[target]) return { x: ST[target].x, z: ST[target].z };
     const l = LINES.find(l => l.id === target);
     if (l) { const m = Math.floor((l.path.length - 1) / 2), a = l.path[m], b = l.path[m + 1]; return { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2 }; }
@@ -575,8 +605,11 @@ const KIDS = {
 };
 const kidA = kid(KIDS.A), kidB = kid(KIDS.B);
 kidA.scale.setScalar(2.5); kidB.scale.setScalar(2.5);
-kidA.position.set(START.x - 0.24, 0.32, START.z + 0.02); kidA.rotation.y = 0.5;
-kidB.position.set(START.x + 0.24, 0.32, START.z + 0.1); kidB.rotation.y = -0.4;
+function placeKids(x, z, y = 0.32) {
+  kidA.position.set(x - 0.24, y, z + 0.02); kidA.rotation.y = 0.5;
+  kidB.position.set(x + 0.24, y, z + 0.1); kidB.rotation.y = -0.4;
+}
+placeKids(START.x, START.z);
 scene.add(kidA, kidB);
 
 // ---------- traffic and boats ----------
@@ -691,7 +724,7 @@ function buildLabels() {
 }
 function placeUI() {
   camera.updateMatrixWorld();
-  for (const el of labels) { const s = ST[el.dataset.id], o = el._off; el.hidden = !!(stage.event && stage.event.target === el.dataset.id); put(el, s.x + o[0], 0.3, s.z + o[1]); }
+  for (const el of labels) { const s = ST[el.dataset.id], o = el._off; el.hidden = !!(stage.event && stage.event.target === el.dataset.id); el.classList.toggle('off', !!labelSet && !labelSet.has(el.dataset.id)); put(el, s.x + o[0], 0.3, s.z + o[1]); }
   const ev = stage.event && stage.anchor(stage.event.target), co = document.getElementById('callout');
   if (co) {
     co.hidden = !ev;
@@ -699,6 +732,7 @@ function placeUI() {
   }
   const bk = bubbleKid || kidA; put('bubble', bk.position.x - 0.1, 1.75, bk.position.z);
   put('lbl-goal', GOAL.x, 8.0, GOAL.z);
+  put('lbl-here', kidA.position.x + 0.24, 1.9, kidA.position.z);
 }
 
 // ---------- portraits for the turn dock (rendered from the same toy models) ----------
@@ -716,23 +750,18 @@ function portrait(spec, el) {
 // ---------- screens ----------
 const SCREENS = ['title', 'settings', 'players', 'voice', 'missions', 'briefing', 'play', 'result', 'report'];
 const shotFor = n => ({ title: 'title', settings: 'title', players: 'menu', voice: 'menu', missions: 'menu', briefing: 'play', play: 'play', result: 'result', report: 'result' })[n];
-let screenName = 'play';
+let screenName = 'play', playStarted = false;
 function setScreen(n) {
   if (!SCREENS.includes(n)) n = 'title';
   screenName = n; document.body.dataset.screen = n;
-  shot = SHOTS[shotFor(n)]; orbit = 0; placeCamera();
-  tsH.uniforms.focus.value = tsV.uniforms.focus.value = shot.focus;
-  tsH.uniforms.band.value = tsV.uniforms.band.value = shot.band;
-  tsH.uniforms.amount.value = tsV.uniforms.amount.value = shot.blur;
+  shot = SHOTS[shotFor(n)]; orbit = 0; follow = null;
+  if (!(n === 'play' && playStarted)) camTo(shot, 0);
   const inMission = ['play', 'result'].includes(n);
   goalObjs.forEach(o => (o.visible = ['briefing', 'play', 'result', 'report'].includes(n)));
   if (n === 'result' || n === 'report') {
     kidA.position.set(GOAL.x - 1.55, 0.06, GOAL.z + 0.95); kidA.rotation.y = 0.5;
     kidB.position.set(GOAL.x - 1.05, 0.06, GOAL.z + 1.05); kidB.rotation.y = -0.2;
-  } else {
-    kidA.position.set(START.x - 0.24, 0.32, START.z + 0.02); kidA.rotation.y = 0.5;
-    kidB.position.set(START.x + 0.24, 0.32, START.z + 0.1); kidB.rotation.y = -0.4;
-  }
+  } else if (!playStarted) placeKids(START.x, START.z);
   placeUI();
   if (STILL) composer.render();
 }
@@ -749,8 +778,10 @@ function thumb(el, t, pos) {
   [...closureObjs, ...goalObjs].forEach((o, i) => (o.visible = keep[i]));
 }
 
-// ---------- the pair rides their plan to the goal ----------
-let trip = null, bubbleKid = null;
+// ---------- the board game: the pair is a token that moves as they talk ----------
+let trip = null, bubbleKid = null, hop = null;
+const sleep = ms => (STILL ? Promise.resolve() : new Promise(r => setTimeout(r, ms)));
+const stAt = (x, z) => Object.keys(ST).find(id => Math.abs(ST[id].x - x) < 0.01 && Math.abs(ST[id].z - z) < 0.01);
 function legPoints(leg) {
   const a = ST[leg.from], b = ST[leg.to], l = LINES.find(x => x.id === leg.line);
   if (!a || !b) return [];
@@ -760,36 +791,169 @@ function legPoints(leg) {
   const out = []; for (let k = i; k !== j; k += Math.sign(j - i)) out.push(l.path[k + Math.sign(j - i)]);
   return out;
 }
-function travel(legs) {
-  const pts = []; for (const leg of legs) pts.push(...legPoints(leg));
-  const end = pts.length ? pts[pts.length - 1] : [START.x, START.z];
-  pts.push([end[0], GOAL.z + 0.95], [GOAL.x - 1.3, GOAL.z + 0.95]);
+const planPoints = legs => { const pts = [[START.x, START.z]]; for (const l of legs || []) pts.push(...legPoints(l)); return pts; };
+const tokenXZ = () => [kidA.position.x + 0.24, kidA.position.z - 0.02];
+
+// walk the token through points; the camera can follow
+function moveTo(pts, { speed = 4.2, cam: c = true } = {}) {
   return new Promise(res => {
-    if (STILL) { kidA.position.set(GOAL.x - 1.55, 0.06, GOAL.z + 0.95); kidB.position.set(GOAL.x - 1.05, 0.06, GOAL.z + 1.05); return res(); }
-    trip = { pts, i: 0, pos: new THREE.Vector2(kidA.position.x + 0.24, kidA.position.z), res };
+    if (!pts.length) return res();
+    if (STILL) { const [x, z] = pts[pts.length - 1]; placeKids(x, z, 0.06); return res(); }
+    trip = { pts, i: 0, pos: new THREE.Vector2(...tokenXZ()), res, speed };
+    if (c) follow = kidA;
   });
 }
 function stepTrip(dt) {
   if (!trip) return;
-  const [tx, tz] = trip.pts[trip.i], d = new THREE.Vector2(tx - trip.pos.x, tz - trip.pos.y), len = d.length(), sp = 4.2 * dt;
-  if (len <= sp) { trip.pos.set(tx, tz); if (++trip.i >= trip.pts.length) { const r = trip.res; trip = null; setTimeout(r, 900); return; } }
+  const [tx, tz] = trip.pts[trip.i], d = new THREE.Vector2(tx - trip.pos.x, tz - trip.pos.y), len = d.length(), sp = trip.speed * dt;
+  if (len <= sp) { trip.pos.set(tx, tz); if (++trip.i >= trip.pts.length) { const r = trip.res; trip = null; follow = null; r(); return; } }
   else trip.pos.add(d.multiplyScalar(sp / len));
-  const ang = Math.atan2(d.x, d.y);
-  kidA.position.set(trip.pos.x - 0.24, 0.06 + Math.abs(Math.sin(performance.now() / 90)) * 0.05, trip.pos.y);
-  kidB.position.set(trip.pos.x + 0.24, 0.06 + Math.abs(Math.cos(performance.now() / 90)) * 0.05, trip.pos.y + 0.08);
+  const ang = Math.atan2(d.x, d.y), now = performance.now();
+  kidA.position.set(trip.pos.x - 0.24, 0.06 + Math.abs(Math.sin(now / 90)) * 0.05, trip.pos.y + 0.02);
+  kidB.position.set(trip.pos.x + 0.24, 0.06 + Math.abs(Math.cos(now / 90)) * 0.05, trip.pos.y + 0.1);
   kidA.rotation.y = kidB.rotation.y = ang;
 }
+// a big board-game jump (e.g. "back to Times Sq!")
+function jumpTo(x, z, y = 0.32, ms = 1100) {
+  if (STILL) { placeKids(x, z, y); return Promise.resolve(); }
+  const [fx, fz] = tokenXZ(), fy = kidB.position.y;
+  return new Promise(res => (hop = { fx, fz, fy, x, z, y, t0: performance.now(), ms, res }));
+}
+function stepHop(now) {
+  if (!hop) return;
+  const k = Math.min(1, (now - hop.t0) / hop.ms), e = ease(k), arc = Math.sin(Math.PI * k) * 3.2;
+  const x = hop.fx + (hop.x - hop.fx) * e, z = hop.fz + (hop.z - hop.fz) * e, y = hop.fy + (hop.y - hop.fy) * e + arc;
+  kidA.position.set(x - 0.24, y, z + 0.02); kidB.position.set(x + 0.24, y, z + 0.1);
+  kidA.rotation.y = kidB.rotation.y = k * Math.PI * 2;
+  if (k >= 1) { const r = hop.res; hop = null; placeKids(x, z, y); r(); }
+}
+
+// the planned route glows on the map, drawn from the start like a board-game path
+const routeGlow = []; let routeD = 0;
+const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0.85, toneMapped: false, depthWrite: false });
+function clearRoute() { for (const r of routeGlow) scene.remove(r.g); routeGlow.length = 0; }
+function showRoute(pts) {
+  clearRoute(); routeD = STILL ? 1e9 : 0;
+  let at = 0;
+  for (let k = 0; k < pts.length - 1; k++) {
+    const [ax, az] = pts[k], [bx, bz] = pts[k + 1], len = Math.hypot(bx - ax, bz - az); if (len < 0.01) continue;
+    const g = new THREE.Group(); g.position.set(ax, 0.16, az); g.rotation.y = Math.atan2(bx - ax, bz - az);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, len), glowMat); m.position.z = len / 2; g.add(m);
+    scene.add(g); routeGlow.push({ g, at, len }); at += len;
+  }
+  drawRoute(0);
+}
+function drawRoute(dt) {
+  routeD += dt * 9;
+  for (const r of routeGlow) r.g.scale.z = Math.max(0.001, Math.min(1, (routeD - r.at) / r.len));
+}
+function stepGlow(t) { glowMat.opacity = 0.65 + Math.sin(t * 4) * 0.2; }
+
+// which station names are on screen: only what the current moment needs
+let labelSet = null; // null = all
+const exitsNear = Object.keys(MISSION.exits).filter(id => MISSION.exits[id] <= 4);
+const onLines = lines => [...new Set(lines.flatMap(l => l.stops))];
+function showLabels(ids) { labelSet = ids ? new Set(ids) : null; }
+const fit = (pts, extra = {}) => {
+  const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...zs) - Math.min(...zs)) * 1.5);
+  return { t: [cx, 0, cz + 0.6], dist: Math.min(54, Math.max(26, 20 + span * 2.3)), el: 56, az: -10, fov: 22, focus: 0.47, band: 0.24, blur: 2.4, ...extra };
+};
+const setBeat = b => (document.body.dataset.beat = b);
+
+// beats: each step of the talk moves the camera and changes what is shown
+const beats = {
+  async intro() {
+    setBeat('intro'); showLabels([MISSION.start]); placeKids(START.x, START.z);
+    await camTo({ t: [GOAL.x, 3.8, GOAL.z], dist: 32, el: 26, az: -24, fov: 22, focus: 0.5, band: 0.2, blur: 3 }, 0);
+    if (STILL && /beat=intro/.test(location.search)) return; // screenshot of the opening card
+    await sleep(2600);
+    setBeat('intro-out');
+    await camTo({ t: [START.x + 0.8, 0, START.z + 1.6], dist: 30, el: 52, az: -12, focus: 0.5, band: 0.2, blur: 3 }, 2200);
+    setBeat('step');
+  },
+  async goal() {
+    // the goal is known: show start and goal together, and the lines you could take
+    showLabels([MISSION.start, ...onLines(LINES.filter(l => l.stops.includes(MISSION.start))), ...exitsNear]);
+    await camTo(fit([[START.x, START.z], [GOAL.x, GOAL.z], ...exitsNear.map(id => [ST[id].x, ST[id].z])]), 1800);
+  },
+  async plan({ plan, event }) {
+    // the chosen route lights up; if a problem lies ahead, the token rides until it hits it
+    const pts = planPoints(plan);
+    const stops = [...new Set(plan.flatMap(l => [l.from, l.to]))];
+    showLabels([...stops, ...exitsNear.filter(id => stops.includes(id))]);
+    showRoute(pts);
+    await camTo(fit(pts), 1400);
+    await sleep(900);
+    if (!event) return;
+    // ride up to the problem
+    const blockedLine = LINES.some(l => l.id === event.target);
+    const path = [];
+    for (const leg of plan) {
+      if (blockedLine && leg.line === event.target) break;
+      let prev = path.length ? path[path.length - 1] : [START.x, START.z], hit = false;
+      for (const p of legPoints(leg)) {
+        if (stAt(...p) === event.target) { path.push([prev[0] + (p[0] - prev[0]) * 0.72, prev[1] + (p[1] - prev[1]) * 0.72]); hit = true; break; }
+        path.push(p); prev = p;
+      }
+      if (hit) break;
+    }
+    if (path.length) { setBeat('ride'); await camTo({ t: [START.x, 0, START.z], dist: 26, el: 54, az: -10, band: 0.2, blur: 3 }, 700); await moveTo(path, { speed: 3.2 }); }
+  },
+  async event({ event, plan }) {
+    setBeat('event');
+    // a line event is pinned where the plan meets that line, not at the line's middle
+    const leg = plan && plan.find(l => l.line === event.target);
+    if (leg) { const p = legPoints(leg)[0], f = ST[leg.from]; if (p) event.at = { x: (f.x + p[0]) / 2, z: (f.z + p[1]) / 2 }; }
+    const a = stage.anchor(event.target), [tx, tz] = tokenXZ();
+    await camTo({ t: [(a.x + tx) / 2 - 0.6, 0, (a.z + tz) / 2 + 0.4], dist: 24, el: 52, az: -10, focus: 0.5, band: 0.2, blur: 3.2 }, 1100);
+    showLabels([...(labelSet || []), stAt(Math.round(tx), Math.round(tz))].filter(Boolean));
+    setBeat('step');
+  },
+  async replan() {
+    // back to the start with a jump, then the whole map opens up to find another way
+    clearRoute();
+    const [tx, tz] = tokenXZ();
+    if (Math.hypot(tx - START.x, tz - START.z) > 0.3) await jumpTo(START.x, START.z);
+    showLabels(null);
+    await camTo({ ...SHOTS.play, dist: 50 }, 1500);
+  },
+  async preview({ plan }) {
+    const pts = planPoints(plan), stops = [...new Set(plan.flatMap(l => [l.from, l.to]))];
+    showLabels(stops); showRoute(pts);
+    await camTo(fit([...pts, [GOAL.x, GOAL.z]]), 1300);
+  },
+  async go({ plan }) {
+    // ride the agreed route, walk from the exit to the goal, then look up at it
+    setBeat('ride');
+    const pts = planPoints(plan).slice(1), end = pts.length ? pts[pts.length - 1] : [START.x, START.z];
+    pts.push([end[0], GOAL.z + 0.95], [GOAL.x - 1.3, GOAL.z + 0.95]);
+    const [sx, sz] = tokenXZ();
+    await camTo({ t: [sx, 0, sz], dist: 26, el: 54, az: -10, band: 0.2, blur: 3 }, 800);
+    await moveTo(pts, { speed: 4.4 });
+    clearRoute();
+    if (STILL) { kidA.position.set(GOAL.x - 1.55, 0.06, GOAL.z + 0.95); kidB.position.set(GOAL.x - 1.05, 0.06, GOAL.z + 1.05); }
+    await camTo(SHOTS.result, 1800);
+    await sleep(500);
+  },
+};
+function beat(name, data = {}) { return (beats[name] || (() => Promise.resolve()))(data); }
 
 // ---------- loop ----------
 const clock = new THREE.Clock();
 function tick() {
-  const t = clock.getElapsedTime(), dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.getElapsedTime(), dt = Math.min(t - (tick.prev ?? t), 0.05); tick.prev = t;
   for (const p of pulses) { const k = ((t * 0.6 + p.o) % 1); p.m.scale.setScalar(1 + k * 0.9); p.m.material.opacity = 0.65 * (1 - k); }
   goalGlow.material.opacity = 0.8 + Math.sin(t * 2) * 0.2;
-  stepTrip(Math.min(t - (tick.last || t), 0.05)); tick.last = t;
+  stepTrip(dt);
   if (screenName === 'play') placeUI();
-  if (shot === SHOTS.title || shot === SHOTS.menu) { orbit = Math.sin(t * 0.06) * 8; placeCamera(); }
-  kidA.position.y = 0.3 + Math.abs(Math.sin(t * 3)) * 0.02;
+  if (shot === SHOTS.title || shot === SHOTS.menu) orbit = Math.sin(t * 0.06) * 8;
+  stepCam(performance.now());
+  if (!trip && !hop) kidA.position.y = kidB.position.y + Math.abs(Math.sin(t * 3)) * 0.02;
+  stepHop(performance.now());
+  if (routeGlow.length) drawRoute(dt);
+  stepGlow(t);
   for (const c of cars) {
     const step = c.speed * c.dir * 0.016;
     if (c.lane.axis === 'x') { c.g.position.x += step; if (!inPoly(c.g.position.x + c.dir * 0.4, c.g.position.z)) c.g.position.x = -c.dir * 9.4; }
@@ -826,18 +990,21 @@ function tick() {
   let online = false;
   if (!STILL) try { const ac = new AbortController(); setTimeout(() => ac.abort(), 1500); const r = await fetch('/api/director', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' }, signal: ac.signal }); online = r.status === 401 || r.status === 400; } catch { online = false; }
   const game = createGame({
-    stage, offline: !online, placeUI, travel,
+    stage, offline: !online, placeUI, beat, still: STILL,
     code: () => (document.querySelector('#class-code')?.value || 'team6').trim(),
     setBubbleWho: w => (bubbleKid = w === 'B' ? kidB : kidA),
   });
   window.game = game;
+  document.getElementById('chat-btn').onclick = () => { const t = document.getElementById('talk'); t.hidden = !t.hidden; };
   let started = false;
   const boot = async () => {
     const want = STILL && +(q.get('demo') || 0) > 0;
-    if (started || (screenName !== 'play' && !want)) return; started = true;
-    game.setupTyping();
+    if (started || (screenName !== 'play' && !want)) return; started = true; playStarted = true;
     const mic = online && !q.has('typing') && (await game.setupMic());
-    game.start({ demo: !mic && !q.has('typing'), instant: STILL ? +(q.get('demo') || 0) : 0 });
+    const demo = !STILL && !mic && !q.has('typing');
+    if (!demo) game.setupTyping();
+    const run = game.start({ demo, instant: STILL ? +(q.get('demo') || 0) : 0 });
+    if (STILL) await run;
   };
   addEventListener('hashchange', boot);
   const first = location.hash.slice(1) || 'title';

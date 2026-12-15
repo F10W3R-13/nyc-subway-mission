@@ -32,11 +32,15 @@ export function createGame(g) {
     seconds: M.seconds, left: M.seconds, startedAt: 0, busy: false, queue: [], done: false, stepsBy: [], hint: null };
 
   // ---------- UI ----------
-  function renderSteps(note) {
-    $('steps').innerHTML = STEP_LABELS.map((t, i) => {
-      const cls = i < st.step ? 'done' : i === st.step ? 'now' : '';
-      return `<li class="${cls}"><i></i>${esc(t)}${i === st.step && note ? `<small>${esc(note)}</small>` : ''}</li>`;
-    }).join('');
+  // one objective at a time, top centre: what to do now (the dock says how to say it)
+  function renderSteps(advanced, note) {
+    const n = Math.min(st.step, 4);
+    $('obj-n').textContent = `Step ${n + 1} of 5`;
+    $('obj-t').textContent = STEP_LABELS[n];
+    $('obj-note').textContent = note || (n === 2 && st.events.length ? st.events[st.events.length - 1].title : '');
+    $('obj-pips').innerHTML = STEP_LABELS.map((_, i) => `<i class="${i < st.step ? 'done' : i === st.step ? 'now' : ''}"></i>`).join('');
+    document.body.dataset.step = st.step;
+    if (advanced) { const o = $('obj'); o.classList.remove('pop'); void o.offsetWidth; o.classList.add('pop'); }
   }
   function renderPlan() {
     const box = $('plan'); if (!st.plan) { box.hidden = true; return; }
@@ -59,7 +63,8 @@ export function createGame(g) {
       li.innerHTML = `<b class="who ${w}">${t.who}</b><div><small>${esc(NAMES[t.who] || t.who)}</small></div>`;
       li.querySelector('div').append(t.text);
     }
-    $('log').append(li); $('log').scrollTop = 1e6;
+    $('log').append(li); $('talk').scrollTop = 1e6;
+    if (!t.event) $('chat-n').textContent = st.turns.length;
   }
   function renderBalance() {
     const w = { A: 0, B: 0 };
@@ -98,11 +103,23 @@ export function createGame(g) {
       state: { step: st.step, plan: st.plan, blocked: st.blocked, events: st.events, turnsSinceEvent: st.turnsSinceEvent },
       turns: st.turns.slice(-12).map(({ who, text }) => ({ who, text })) };
   }
-  function apply(r) {
+  // the director's answer drives the board: state first, then the camera beat for this moment
+  async function apply(r) {
     if (!r) return;
-    if (r.plan && r.plan.length) { st.plan = r.plan; renderPlan(); }
-    if (r.event) {
-      const e = r.event; st.events.push(e); st.turnsSinceEvent = 0;
+    const before = st.step, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const newPlan = r.plan && r.plan.length && !same(r.plan, st.plan) ? r.plan : null;
+    if (newPlan) { st.plan = newPlan; renderPlan(); }
+    if (Number.isInteger(r.step) && r.step > st.step) {
+      for (let n = st.step + 1; n <= r.step; n++) { st.stepsBy[n] = r.stepEvidence || st.turns[st.turns.length - 1]; st.score += 60; }
+      st.step = r.step; renderScore();
+    }
+    const e = r.event || null;
+    if (r.hint) renderHint(r.hint);
+    renderSteps(st.step !== before);
+    if (before < 1 && st.step >= 1) await g.beat('goal');
+    if (newPlan && st.step < 5) await g.beat(e || !st.events.length ? 'plan' : 'preview', { plan: newPlan, event: e });
+    if (e) {
+      st.events.push(e); st.turnsSinceEvent = 0;
       if (e.kind === 'closeStation') { g.stage.closeStation(e.target); st.blocked.push(e.target); }
       else if (e.kind === 'suspendLine') { g.stage.suspendLine(e.target); st.blocked.push(e.target); }
       g.stage.event = e;
@@ -111,14 +128,9 @@ export function createGame(g) {
       if (e.quote) { p.append('You said: '); const b = document.createElement('b'); b.textContent = `“${e.quote}”`; p.append(b); }
       else p.textContent = e.detail || '';
       addLog({ event: `${e.title} ${e.detail || ''}`.trim() });
-      renderPlan(); g.placeUI();
-    }
-    if (Number.isInteger(r.step) && r.step > st.step) {
-      for (let n = st.step + 1; n <= r.step; n++) { st.stepsBy[n] = r.stepEvidence || st.turns[st.turns.length - 1]; st.score += 60; }
-      st.step = r.step; renderScore();
-    }
-    renderSteps(st.step === 2 && st.events.length ? st.events[st.events.length - 1].title : '');
-    if (r.hint) renderHint(r.hint);
+      renderPlan(); renderSteps(false, e.title); g.placeUI();
+      await g.beat('event', { event: e, plan: st.plan });
+    } else if (before < 3 && st.step >= 3 && st.step < 5) { g.stage.event = null; await g.beat('replan'); }
     if (st.step >= 5 && !st.done) finish();
   }
   async function think() {
@@ -126,7 +138,7 @@ export function createGame(g) {
     st.busy = true;
     try {
       const r = g.offline ? ruleDirector(payload(), DATA) : await askDirector(payload(), DATA);
-      apply(r);
+      await apply(r);
     } catch (e) { console.warn('director', e && e.message); }
     st.busy = false;
     if (st.queue.length) { st.queue.length = 0; think(); }
@@ -136,7 +148,7 @@ export function createGame(g) {
     const t = { who, text, t: st.fake != null ? (st.fake += 21) : Math.round((performance.now() - st.startedAt) / 1000) };
     st.turns.push(t); st.turnsSinceEvent++;
     addLog(t); showBubble(t); renderBalance();
-    if (st.busy) st.queue.push(t); else think();
+    if (st.busy) st.queue.push(t); else return think();
   }
 
   // ---------- end ----------
@@ -150,7 +162,8 @@ export function createGame(g) {
     st.done = true; st.score += 100 + Math.max(0, Math.round(st.left / 3)); renderScore();
     clearInterval(st.timer);
     const legs = st.plan || [];
-    await g.travel(legs);
+    g.stage.event = null; g.placeUI();
+    await g.beat('go', { plan: legs });
     const spent = st.fake != null ? st.fake + 9 : st.seconds - st.left;
     const c = counts();
     fillSummary(spent, c);
@@ -245,15 +258,16 @@ export function createGame(g) {
     } catch (e) { console.warn('mic', e && e.message); return false; }
   }
 
-  function start({ demo = false, instant = 0 } = {}) {
-    st.startedAt = performance.now();
+  async function start({ demo = false, instant = 0 } = {}) {
     renderSteps(); renderScore();
+    if (!instant) await g.beat('intro');
+    st.startedAt = performance.now();
     renderHint({ for: 'A', text: 'Where do we need to go?' });
     st.timer = setInterval(tickTimer, 1000); tickTimer();
-    if (instant) { st.fake = 0; DEMO.slice(0, instant).forEach(([w, t]) => onTurn(w, t)); return; }
+    if (instant) { st.fake = 0; for (const [w, t] of DEMO.slice(0, instant)) await onTurn(w, t); return; }
     if (demo) {
       $('demo-tag').hidden = false;
-      let i = 0; const next = () => { if (i < DEMO.length && !st.done) { onTurn(...DEMO[i++]); setTimeout(next, 3200); } };
+      let i = 0; const next = () => { if (i < DEMO.length && !st.done) { if (st.busy) return setTimeout(next, 600); onTurn(...DEMO[i++]); setTimeout(next, 3400); } };
       setTimeout(next, 1500);
     }
   }
