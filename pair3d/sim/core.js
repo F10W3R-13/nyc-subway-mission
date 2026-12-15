@@ -17,7 +17,9 @@ export const W = () => innerWidth, H = () => innerHeight;
 
 // ---------- renderer ----------
 export const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: RECORD || STILL, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, RECORD ? 1 : 2));
+// sharp, but never more than about 2560x1440 of real pixels: beyond that the frame rate drops for no visible gain
+const maxRatio = () => RECORD ? 1 : Math.max(1, Math.min(devicePixelRatio, 1.5, Math.sqrt(3.7e6 / (W() * H()))));
+renderer.setPixelRatio(maxRatio());
 renderer.setSize(W(), H());
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.1;
@@ -80,8 +82,22 @@ function applyCam() {
 
 // ---------- explore mode: drag to orbit, wheel to zoom, right-drag to pan, click hotspots ----------
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enabled = false; controls.enableDamping = true; controls.dampingFactor = 0.08; controls.screenSpacePanning = true;
+controls.enabled = false; controls.enableDamping = true; controls.dampingFactor = 0.08; controls.screenSpacePanning = false;
 controls.rotateSpeed = 0.55; controls.zoomSpeed = 0.8;
+// like a map: drag moves you across the scene, right-drag (or Shift+drag) turns the view, W A S D / arrows also move
+controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+const held = new Set(), MOVE = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
+addEventListener('keydown', e => { if (e.target?.tagName === 'INPUT') return; const k = e.key.toLowerCase(); if (explore.on && MOVE[k]) { held.add(k); e.preventDefault(); } });
+addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
+const fwd = new THREE.Vector3(), side = new THREE.Vector3();
+function keyMove(dt) {
+  if (!held.size) return;
+  let x = 0, z = 0; for (const k of held) { x += MOVE[k][0]; z += MOVE[k][1]; }
+  fwd.subVectors(controls.target, camera.position).setY(0); if (fwd.lengthSq() < 1e-6) return; fwd.normalize(); side.set(-fwd.z, 0, fwd.x);
+  const sp = Math.max(2, camera.position.distanceTo(controls.target) * 0.6) * dt; fwd.multiplyScalar(z * sp).addScaledVector(side, x * sp);
+  controls.target.add(fwd); camera.position.add(fwd);
+}
 export const explore = { on: false, hotspots: [], onChange: null };
 let saved = null;
 export function setExplore(on) {
@@ -99,7 +115,7 @@ export function setExplore(on) {
     controls.box = e.box ? new THREE.Box3(new THREE.Vector3(...e.box[0]), new THREE.Vector3(...e.box[1])) : null;
     controls.enabled = true; controls.update();
   } else {
-    controls.enabled = false;
+    controls.enabled = false; held.clear();
     if (saved) { const s = saved; saved = null; explore.onChange?.(false); return camTo({ pos: s.pos.toArray(), look: s.look.toArray(), fov: s.fov, explore: cam.shot?.explore }, 1.1); }
   }
   explore.onChange?.(on);
@@ -161,7 +177,7 @@ const gtao = AO ? new GTAOPass(active.scene, camera, W(), H()) : null;
 if (gtao) { gtao.blendIntensity = 0.85; gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 }); gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 }); composer.addPass(gtao); }
 export const bloom = new UnrealBloomPass(new THREE.Vector2(W(), H()), 0.3, 0.55, 0.9); composer.addPass(bloom);
 composer.addPass(new OutputPass());
-export function show(scene) { active.scene = scene; rp.scene = scene; if (gtao) gtao.scene = scene; scene.userData.onShow?.(); }
+export function show(scene) { active.scene = scene; camera.near = scene.userData.near ?? 0.3; camera.updateProjectionMatrix(); rp.scene = scene; if (gtao) gtao.scene = scene; scene.userData.onShow?.(); }
 
 function step(dt) {
   clock.dt = dt; clock.t += dt;
@@ -171,7 +187,7 @@ function step(dt) {
   }
   for (const fn of tickers) fn(dt, clock.t);
   if (explore.on) {
-    if (!focusing) controls.update();
+    if (!focusing) { keyMove(dt); controls.update(); }
     if (controls.box) { const c = controls.target.clone().clamp(controls.box.min, controls.box.max); const d = c.sub(controls.target); controls.target.add(d); camera.position.add(d); }
     if (controls.camBox) camera.position.clamp(controls.camBox.min, controls.camBox.max);
     cam.pos.copy(camera.position); cam.look.copy(controls.target);
@@ -184,7 +200,7 @@ export function render() { composer.render(); }
 export const quality = { level: 0 };
 export function lowerQuality() {
   const l = ++quality.level;
-  if (l === 1) renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+  if (l === 1) renderer.setPixelRatio(Math.min(maxRatio(), 1.25));
   else if (l === 2) renderer.setPixelRatio(1);
   else if (l === 3 && gtao) gtao.enabled = false;
   else if (l === 4) { bloom.enabled = false; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; }
@@ -213,7 +229,7 @@ export function start() {
     const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; step(dt); render(); requestAnimationFrame(loop);
     // keep it smooth on weak GPUs: when a 2-second average is under ~35 fps, drop one quality level
     if (document.visibilityState === 'visible' && raw < 0.5) { acc += raw; n++; }
-    if (acc > 2) { const fps = n / acc; acc = 0; n = 0; if (fps < 35) lowerQuality(); }
+    if (acc > 1.2) { const fps = n / acc; acc = 0; n = 0; if (fps < 40) lowerQuality(); }
   };
   requestAnimationFrame(loop);
 }

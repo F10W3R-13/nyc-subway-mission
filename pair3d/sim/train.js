@@ -156,7 +156,7 @@ export function train({ route = 'Q', dest = 'Coney Island', sub = 'Express', car
     const c = car(route, dest, sub, { cab: i === cars - 1, tail: i === 0, stops }); c.position.x = (i - (cars - 1) / 2) * step; g.add(c); list.push(c);
   }
   const head = new THREE.SpotLight(0xfff2cc, 40, 30, 0.42, 0.7, 1.4); head.position.set(((cars - 1) / 2) * step + CAR.L / 2 + 0.3, 0.6, 0); head.target.position.set(head.position.x + 10, -0.8, 0); g.add(head, head.target);
-  g.userData = { cars: list, length: cars * step - gap, step, head };
+  g.userData = { isTrain: true, cars: list, length: cars * step - gap, step, head };
   return g;
 }
 // world x of a door centre: car i (0 = tail), door j (0..3)

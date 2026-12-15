@@ -333,8 +333,8 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
   add(box(L.x1 - L.x0 + 4, 0.12, L.front - sw0, M.walk, 0, SY - 0.06, (L.front + sw0) / 2, { cast: false }));
   add(box(L.x1 - L.x0 + 4, 0.2, 0.3, M.curb, 0, SY - 0.02, sw0 - 0.15, { cast: false }));
   add(box(L.x1 - L.x0 + 4, 0.1, 8.4, M.asphalt, 0, SY - 0.17, sw0 - 4.5, { cast: false }));
-  for (let x = -6; x <= 6; x += 1.1) add(box(0.6, 0.012, 7.6, mat(0xf2f0ea, { roughness: 0.6 }), 23 + x * 0, SY - 0.11, sw0 - 4.5).translateX(x));
-  for (let x = L.x0; x < L.x1; x += 4) add(box(2.0, 0.012, 0.14, mat(0xf2c94c, { roughness: 0.6 }), x, SY - 0.11, sw0 - 4.5));
+  for (let x = -6; x <= 6; x += 1.1) add(box(0.6, 0.06, 7.6, mat(0xf2f0ea, { roughness: 0.6 }), 23 + x * 0, SY - 0.11, sw0 - 4.5, { cast: false }).translateX(x));   // paint sits 2 cm proud of the asphalt so it never flickers
+  for (let x = L.x0; x < L.x1; x += 4) if (x + 1 < 16.5 || x - 1 > 29.5) add(box(2.0, 0.06, 0.14, mat(0xf2c94c, { roughness: 0.6 }), x, SY - 0.11, sw0 - 4.5, { cast: false }));
   add(box(L.x1 - L.x0 + 4, 0.12, 3.4, M.walk, 0, SY - 0.06, sw0 - 10.4, { cast: false }));
   // buildings: chunky blocks with window grids and bright (brand-free) billboards, like Times Sq
   const r = rng(seed);

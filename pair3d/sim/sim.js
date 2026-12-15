@@ -72,6 +72,39 @@ const hA = person(KIDS.A), hB = person(KIDS.B), emma = person({ jacket: 0x8a5cd6
 heraldSc.add(hA, hB, emma);
 // the two players
 const kA = person(KIDS.A), kB = person(KIDS.B);
+// the two players stand out from the crowd: a coloured ring on the ground and a name tag over the head
+const MARK = { A: '#f0694a', B: '#3f7fe6' }, tags = [];
+function mark(p, who) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 40), new THREE.MeshBasicMaterial({ color: MARK[who], transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.025; ring.renderOrder = 5; p.add(ring);
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 96; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false }));
+  tag.scale.set(0.05, 0.015, 1); tag.center.set(0.5, 0); tag.position.y = 0.66 + (who === 'B' ? 0.16 : 0); tag.renderOrder = 20; p.add(tag);
+  tags.push({ who, cv, tex, tag, ring });
+}
+function nameTags() {
+  for (const t of tags) {
+    const x = t.cv.getContext('2d'), n = talk.names[t.who] || t.who; x.clearRect(0, 0, 320, 96); x.font = '800 44px Nunito, sans-serif';
+    const w = Math.min(300, x.measureText(n).width + 56), x0 = 160 - w / 2;
+    x.fillStyle = MARK[t.who]; x.beginPath(); x.roundRect(x0, 8, w, 62, 31); x.fill(); x.beginPath(); x.moveTo(146, 68); x.lineTo(160, 90); x.lineTo(174, 68); x.fill();
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, 160, 41, 260); t.tex.needsUpdate = true;
+  }
+}
+mark(kA, 'A'); mark(kB, 'B'); mark(hA, 'A'); mark(hB, 'B'); nameTags();
+// street scenes do not draw the rooms under the street (nothing to see there yet, and much less to render)
+function underground(scene, st, on) {
+  const u = st.userData;
+  if (!u.skirt) {   // with the rooms hidden the street stands on a plain solid block, like a model base
+    const m = new THREE.MeshStandardMaterial({ color: 0x3a4062, roughness: 0.95 }), y0 = -2, y1 = L.street - 0.12, h = y1 - y0, xa = L.x0 - 2, xb = L.x1 + 2;
+    u.skirt = new THREE.Group(); st.add(u.skirt);
+    for (const [w, d, x, z] of [[xb - xa, 0.3, 0, L.front - 0.15], [0.3, L.front - L.back + 2.3, xa + 0.15, (L.front + L.back - 2.3) / 2], [0.3, L.front - L.back + 2.3, xb - 0.15, (L.front + L.back - 2.3) / 2]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, (y0 + y1) / 2, z); u.skirt.add(b); }
+  }
+  u.skirt.visible = !on;
+  if (!u.under) { scene.updateMatrixWorld(true); const b = new THREE.Box3(); u.under = st.children.filter(o => !o.isLight && (b.setFromObject(o), b.isEmpty() ? o.position.y < 8.5 : b.max.y < L.mezzCeil + 0.05)); }
+  if (u.underOn === on) return; u.underOn = on;
+  u.under.forEach(o => (o.visible = on));
+  scene.children.forEach(o => { if (o.userData.isTrain) { if (!on) { o.userData.wasVis = o.visible; o.visible = false; } else if (o.userData.wasVis !== undefined) o.visible = o.userData.wasVis; } });
+}
 station.add(kA, kB);
 const everyone = [kA, kB, ...SU.extras, hA, hB, emma, ...HU.extras];
 onTick(dt => { everyone.forEach(p => animate(p, dt)); mapScene.userData.pawns.forEach(p => animate(p, dt)); rideKids.forEach(p => animate(p, dt)); });
@@ -86,7 +119,7 @@ onTick((dt, t) => {
 });
 
 // =================== the ride: one car in a tunnel ===================
-const ride = new THREE.Scene(); ride.background = new THREE.Color(0x07080b);
+const ride = new THREE.Scene(); ride.userData.near = 0.1; ride.background = new THREE.Color(0x07080b);
 ride.add(new THREE.HemisphereLight(0xfff4e6, 0x30302c, 1.2));
 const rideKey = new THREE.DirectionalLight(0xfff1d6, 0.6); rideKey.position.set(2, 6, 4); ride.add(rideKey);
 const rideTrain = train({ route: 'Q', dest: 'Coney Island', sub: 'Express', cars: 1, stops: RUN }); ride.add(rideTrain);
@@ -251,6 +284,7 @@ const SHOT = {
   stairsSt: { pos: [9.5, 8.2, 14.5], look: [12.5, 6.8, 0.5], fov: 38 },
   mezz:     { pos: [8.5, 7.0, 13], look: [4, 6.0, -1], fov: 36, explore: { minDist: 3, maxDist: 22, maxPolar: 1.62, box: box3([-14, 4.8, -15], [16, 8.6, 5]), cam: [[-14, 5.3, -14], [16, 8.2, 20]] } },
   gatePOV:  { pos: [9.8, 7.5, 2.6], look: [2.8, 5.6, -0.4], fov: 40, explore: { minDist: 3, maxDist: 22, maxPolar: 1.62, box: box3([-14, 4.8, -15], [16, 8.6, 5]), cam: [[-14, 5.3, -14], [16, 8.2, 20]] } },
+  streetHigh: { pos: [5, 27, 46], look: [3, 10.5, -3], fov: 36 },
   streetWide: { pos: [3, 15.2, 36], look: [3, 11.9, 0], fov: 40, explore: { minDist: 4, maxDist: 44, maxPolar: 1.5, box: box3([-26, 9, -16], [26, 14, 5]), cam: [[-28, 9.9, -5], [32, 24, 40]] } },
   e2:       { pos: [-12.6, 12.3, 9.2], look: [-16.6, 10.7, -0.4], fov: 36, explore: { minDist: 4, maxDist: 30, maxPolar: 1.5, box: box3([-26, 9, -16], [26, 14, 5]), cam: [[-28, 9.9, -5], [32, 24, 26]] } },
   utStair:  { pos: [3.2, 7.6, -6.2], look: [-4.2, 5.4, -10.3], fov: 40 },
@@ -317,7 +351,7 @@ async function run() {
   const [cx, cy] = screenOf(MS.tW.clone()); await wipe(true, cx, cy, 0.55, 'Times Sq–42 St'); if (!ok()) return;
 
   // ---------- 2. the street: which entrance? ----------
-  show(station); setShot(SHOT.est); setStage('station'); trip(2);
+  underground(station, ST, false); show(station); setShot(SHOT.streetHigh); setStage('station'); trip(2);
   await wipe(false, W() / 2, H() * 0.45, 0.7);
   await wait(0.6); await camTo(SHOT.streetWide, 2.6, ease, 1.5); if (!ok()) return;
   {
@@ -340,6 +374,7 @@ async function run() {
   const stz = L.stStair.z;
   const wA = walkPath(kA, [[17.6, SY, stz + 0.45], [16.6, SY, stz + 0.45], [9.4, MZ, stz + 0.45], [6.6, MZ, 0.06]], 1.55);
   const wB = wait(0.5).then(() => walkPath(kB, [[17.9, SY, stz - 0.35], [16.6, SY, stz - 0.35], [9.4, MZ, stz - 0.35], [6.8, MZ, -1.26]], 1.55));
+  underground(station, ST, true);
   await wait(1.6); camTo(SHOT.stairsSt, 3.0); await wait(3.2); camTo(SHOT.mezz, 3.0); trip(3);
   await Promise.all([wA, wB]); addMin(1); if (!ok()) return;
 
@@ -620,7 +655,7 @@ $('sgo').onclick = async () => {
   begin(inputMode);
 };
 function begin(mode) {
-  talk.mode = mode; if (mode === 'demo') { talk.names.A = 'Minji'; talk.names.B = 'Junho'; talk.demo = Q.get('demo') || 'oops'; }
+  talk.mode = mode; queueMicrotask(nameTags); if (mode === 'demo') { talk.names.A = 'Minji'; talk.names.B = 'Junho'; talk.demo = Q.get('demo') || 'oops'; }
   document.body.dataset.input = mode === 'demo' ? 'demo' : mode;
   directorConfig({ code: mode === 'demo' ? '' : CODE() });
   if (!soundOn && !RECORD) $('sound').click();
