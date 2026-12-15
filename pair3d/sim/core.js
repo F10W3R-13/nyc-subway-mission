@@ -100,7 +100,7 @@ export function setExplore(on) {
     controls.enabled = true; controls.update();
   } else {
     controls.enabled = false;
-    if (saved) { const s = saved; saved = null; return camTo({ pos: s.pos.toArray(), look: s.look.toArray(), fov: s.fov, explore: cam.shot?.explore }, 1.1); }
+    if (saved) { const s = saved; saved = null; explore.onChange?.(false); return camTo({ pos: s.pos.toArray(), look: s.look.toArray(), fov: s.fov, explore: cam.shot?.explore }, 1.1); }
   }
   explore.onChange?.(on);
 }
@@ -180,8 +180,19 @@ function step(dt) {
   overlay(dt);
 }
 export function render() { composer.render(); }
+// quality levels, best first: full → pixel ratio 1.25 → pixel ratio 1 → no ambient occlusion → small shadows off
+export const quality = { level: 0 };
+export function lowerQuality() {
+  const l = ++quality.level;
+  if (l === 1) renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+  else if (l === 2) renderer.setPixelRatio(1);
+  else if (l === 3 && gtao) gtao.enabled = false;
+  else if (l === 4) { bloom.enabled = false; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; }
+  else return;
+  resize();
+}
 export function resize() {
-  renderer.setSize(W(), H()); composer.setSize(W(), H()); gtao?.setSize(W(), H());
+  renderer.setSize(W(), H()); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(W(), H()); gtao?.setSize(W(), H());
   camera.aspect = W() / H(); camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -197,7 +208,12 @@ export function start() {
     };
     window.__ready = true; return;
   }
-  let last = performance.now();
-  const loop = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; step(dt); render(); requestAnimationFrame(loop); };
+  let last = performance.now(), acc = 0, n = 0;
+  const loop = now => {
+    const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; step(dt); render(); requestAnimationFrame(loop);
+    // keep it smooth on weak GPUs: when a 2-second average is under ~35 fps, drop one quality level
+    if (document.visibilityState === 'visible' && raw < 0.5) { acc += raw; n++; }
+    if (acc > 2) { const fps = n / acc; acc = 0; n = 0; if (fps < 35) lowerQuality(); }
+  };
   requestAnimationFrame(loop);
 }

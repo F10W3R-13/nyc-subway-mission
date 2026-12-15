@@ -8,6 +8,11 @@ import { buildStation, L } from './station.js';
 import { train, doors, arrive, depart, doorX, CAR, stripMapTex } from './train.js';
 import { person, animate, walkPath, turnTo, gesture } from './people.js';
 import { box, mat, glow, canvasTex, font, rng, instanced, drawBullet } from './kit.js';
+import { active } from './core.js';
+import { st } from './papermap.js';
+import { MISSION, D, EMMA } from './mission.js';
+import { talk, say, decide, hintNow, resetTalk, startMic, stopMic, hearPlayer, micOn, micLevel, directorConfig } from './talk.js';
+import { askReport } from '../ai-client.js';
 
 const AUTO = Q.has('auto') || (RECORD && !Q.has('manual'));
 // resolve when a condition becomes true (checked every frame)
@@ -32,7 +37,7 @@ const [station, ST] = stationScene();
 const SU = ST.userData;
 const [heraldSc, HS] = stationScene({ name: '34 St–Herald Sq', mosaic: 'HERALD SQUARE', expressNext: '14 St–Union Sq', localStops: '28 St · 23 St · 14 St', seed: 44,
   other: { label: '6 Av', routes: ['B', 'D', 'F', 'M'], note: 'B D F M trains, the other line' }, streets: ['W 34 St', 'Broadway'],
-  exits: [{ x: -12.2, text: 'W 34 St & Broadway', sub: 'East side · toward 5 Av', arrow: 'up' }, { x: -21.5, text: 'W 35 St & 6 Av', sub: 'West side · Macy’s corner', arrow: 'left' }] });
+  exits: [{ x: -12.2, text: '34 St & Broadway', sub: 'North end of the platform', arrow: 'up' }, { x: -21.5, text: '32 St & 6 Av', sub: 'South end of the platform', arrow: 'left' }] });
 const HU = HS.userData;
 const clip = [new THREE.Plane(new THREE.Vector3(1, 0, 0), -L.x0 + 0.25), new THREE.Plane(new THREE.Vector3(-1, 0, 0), L.x1 + 0.25)];
 const clipTrain = t => t.traverse(o => { if (o.material) [].concat(o.material).forEach(m => (m.clippingPlanes = clip)); });
@@ -42,9 +47,17 @@ const qTrain = train({ route: 'Q', dest: 'Coney Island', sub: 'Express', cars: 5
 qTrain.position.set(-120, 0, L.trk.dtExpress); clipTrain(qTrain); station.add(qTrain);
 const nTrain = train({ route: 'N', dest: 'Astoria', sub: 'Uptown', cars: 5 });
 nTrain.rotation.y = Math.PI; nTrain.position.set(120, 0, L.trk.utExpress); clipTrain(nTrain); station.add(nTrain);
+// the downtown R local (front track) and an uptown W local (far track): the trains for the other choices
+const RUN_R = { list: [{ name: 'Times Sq' }, { name: '34 St' }, { name: '28 St' }, { name: '23 St' }, { name: '14 St' }], next: 1 };
+const rTrain = train({ route: 'R', dest: 'Bay Ridge–95 St', sub: 'Local', cars: 5, stops: RUN_R });
+rTrain.position.set(-120, 0, L.trk.dtLocal); clipTrain(rTrain); station.add(rTrain);
+const wTrain = train({ route: 'W', dest: 'Astoria', sub: 'Uptown', cars: 5 });
+wTrain.rotation.y = Math.PI; wTrain.position.set(120, 0, L.trk.utLocal); clipTrain(wTrain); station.add(wTrain);
+// keep the light count low: these two keep one cabin light each and no headlight
+for (const t of [rTrain, wTrain]) { t.remove(t.userData.head, t.userData.head.target); t.userData.cars.forEach((c, i) => { if (i !== 2) c.traverse(o => { if (o.isPointLight) o.parent.remove(o); }); }); }
 // passengers already on the trains, seen through the windows
 const seatR = rng(5);
-for (const t of [qTrain, nTrain]) t.userData.cars.forEach((c, ci) => {
+for (const t of [qTrain, nTrain, rTrain, wTrain]) t.userData.cars.forEach((c, ci) => {
   for (let k = 0; k < 4; k++) {
     const p = person({ jacket: [0x6a8caf, 0x9c6b5a, 0x5b7a5e, 0xb48a4a, 0x7d6aa3, 0xc06b8a][Math.floor(seatR() * 6)], hair: 0x2a221e, bag: false });
     const s = seatR() < 0.5 ? -1 : 1; p.position.set(-6 + seatR() * 12, 0.15, s * (CAR.W / 2 - 0.42)); p.rotation.y = s > 0 ? Math.PI : 0;
@@ -77,8 +90,10 @@ const ride = new THREE.Scene(); ride.background = new THREE.Color(0x07080b);
 ride.add(new THREE.HemisphereLight(0xfff4e6, 0x30302c, 1.2));
 const rideKey = new THREE.DirectionalLight(0xfff1d6, 0.6); rideKey.position.set(2, 6, 4); ride.add(rideKey);
 const rideTrain = train({ route: 'Q', dest: 'Coney Island', sub: 'Express', cars: 1, stops: RUN }); ride.add(rideTrain);
-const rideCar = rideTrain.userData.cars[0];
 rideTrain.userData.head.intensity = 0;
+const rideTrainR = train({ route: 'R', dest: 'Bay Ridge–95 St', sub: 'Local', cars: 1, stops: RUN_R }); ride.add(rideTrainR); rideTrainR.userData.head.intensity = 0; rideTrainR.visible = false;
+const rides = { Q: { train: rideTrain, car: rideTrain.userData.cars[0] }, R: { train: rideTrainR, car: rideTrainR.userData.cars[0] } };
+let rideCar = rides.Q.car;
 // tunnel: dark walls with lamps and ribs that stream past the windows
 const tunnel = new THREE.Group(); ride.add(tunnel);
 const lamps = [], ribs = [];
@@ -111,38 +126,99 @@ onTick((dt, t) => {
   rideCar.position.y = Math.sin(t * 9) * 0.006 * Math.min(1, v / 8);
 });
 
+// =================== game state ===================
+const G = { min: MISSION.startMin, legs: [], wrong: 0, events: [], steps: [], t0: 0, lateSent: false, route: 'Q', decision: null, playing: false };
+const fmt = m => { const h = Math.floor(m / 60), mm = String(Math.round(m) % 60).padStart(2, '0'); return `${((h + 11) % 12) + 1}:${mm} ${h >= 12 ? 'PM' : 'AM'}`; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const nm = w => talk.names[w];
+
 // =================== UI ===================
 const STEPS = ['Map', 'Entrance', 'Gate', 'Platform', 'Train', 'Exit'];
-function step(n, title) {
-  [...$('trip').querySelectorAll('span')].forEach((s, i) => (s.className = i < n - 1 ? 'done' : i === n - 1 ? 'now' : ''));
-  $('objn').textContent = `Step ${n} of 6`; $('objt').textContent = title; vis('obj', true);
+function trip(n) { [...$('trip').querySelectorAll('span')].forEach((s, i) => (s.className = i < n - 1 ? 'done' : i === n - 1 ? 'now' : '')); }
+function objective(d) {
+  if (!d) { vis('obj', false); return; }
+  $('objn').textContent = `Step ${d.step} of 6 · talk and decide together`; $('objt').textContent = d.title; vis('obj', true);
 }
-function dock(who, line, alts = []) {
-  const K = who === 'A' ? KIDS.A : KIDS.B;
-  $('coin').className = 'coin ' + who.toLowerCase(); $('who').textContent = `${K.name}’s turn`; $('sayk').textContent = `${K.name}, try saying`;
-  $('line').textContent = `“${line}”`; $('alt').innerHTML = alts.length ? 'or ' + alts.map(a => `<q>${a}</q>`).join(' ') : '';
-  vis('dock', true);
+// the game clock: every leg of the trip and every wrong turn costs minutes
+function addMin(n, penalty = false) {
+  const a = G.min; G.min += n;
+  if (penalty) { $('time').classList.add('bump'); wait(1.6).then(() => $('time').classList.remove('bump')); }
+  if (!G.lateSent && G.min >= MISSION.dueMin - 4 && G.playing) { G.lateSent = true; wait(1.2).then(() => emmaSays(EMMA.late5)); }
+  return tween(Math.min(1.4, 0.25 + n * 0.1), k => ($('time').textContent = $('phonet').textContent = fmt(a + n * k)), k => k);
 }
-const hideDock = () => vis('dock', false);
-function announce(text, sec = 4.5) { $('pat').textContent = text; vis('pa', true); speak(text); return wait(sec).then(() => vis('pa', false)); }
+// Emma texts: the mission, and her reactions when the plan goes wrong
+let phoneHide = 0;
+async function emmaSays(...lines) {
+  vis('phone', true); phoneHide = 1e9;
+  for (const t of lines) { const p = document.createElement('p'); p.textContent = t; $('msgs').appendChild(p); while ($('msgs').children.length > 3) $('msgs').firstChild.remove(); buzz(); await wait(1.5); }
+  phoneHide = clock.t + 8;
+}
+onTick(() => { if (clock.t > phoneHide) { phoneHide = 1e9; vis('phone', false); } });
 
-// pause for the players: "Next" (or Space) continues; Look around is allowed while paused
-let nextRes = null;
-function pause(autoSec = 2.5) {
-  $('next').disabled = false;
-  if (AUTO) return wait(autoSec).then(() => ($('next').disabled = true));
-  return new Promise(res => (nextRes = res)).then(() => { $('next').disabled = true; if (explore.on) { setExplore(false); return wait(1.1); } });
+// captions and what the director understood
+talk.ui.caption = (who, text, final) => {
+  $('pla').classList.toggle('on', who === 'A'); $('plb').classList.toggle('on', who === 'B');
+  $('cap').innerHTML = (who ? `<small class="${who.toLowerCase()}">${esc(nm(who))}</small>` : '') + `<span class="${final ? '' : 'live'}">${esc(text)}</span>`;
+  const k = who === 'A' ? kidA() : who === 'B' ? kidB() : null; if (k && final) gesture(k, 'talk', 1.4);
+};
+talk.ui.status = s => {
+  if (!s) { $('stat').innerHTML = G.decision ? 'One of you suggests, the other agrees. Then you go.' : ''; return; }
+  $('stat').innerHTML = `<span class="tick y">✓</span><b>${esc(nm(s.who) || 'Someone')}</b> suggests ${esc(s.label)}` +
+    (s.agreed ? ` <span class="tick y">✓</span><b>${esc(nm(s.other))}</b> agrees` : ` <span class="tick">✓</span>${esc(nm(s.other))}, do you agree?`);
+};
+talk.ui.hint = h => { if (!h) { vis('hintb', false); return; } $('hintw').textContent = `${nm(h.who)}, try saying`; $('hintt').textContent = `“${h.text}”`; vis('hintb', true); };
+talk.ui.mic = (s, d) => { $('mic').classList.toggle('off', s !== 'live'); if (s === 'error') showToast('Microphone problem. You can type instead.'); };
+onTick(() => { if (micOn()) $('lvl').style.width = Math.round(micLevel() * 100) + '%'; });
+function idleCaption() { $('cap').innerHTML = `<span class="idle">${talk.mode === 'keys' ? 'Type what each player says. The game moves when you agree.' : 'Talk to each other in English. The game listens.'}</span>`; $('pla').classList.remove('on'); $('plb').classList.remove('on'); }
+
+// keyboard input: Enter sends the line for the current speaker, Tab switches speaker
+let kbWho = 'A';
+function setKbWho(w) { kbWho = w; $('kbwho').className = w.toLowerCase(); $('kbwho').textContent = nm(w); $('kbin').placeholder = `Type what ${nm(w)} says and press Enter · Tab switches speaker`; }
+$('kbwho').onclick = () => { setKbWho(kbWho === 'A' ? 'B' : 'A'); $('kbin').focus(); };
+$('kbin').addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Tab') { e.preventDefault(); setKbWho(kbWho === 'A' ? 'B' : 'A'); }
+  if (e.key === 'Enter' && $('kbin').value.trim()) { say(kbWho, $('kbin').value); $('kbin').value = ''; setKbWho(kbWho === 'A' ? 'B' : 'A'); }
+  if (e.key === 'Escape') $('kbin').blur();
+});
+
+function announce(text, sec = 4.5) { $('pat').textContent = text; vis('pa', true); talk.muted = true; speak(text); return wait(sec).then(() => { vis('pa', false); talk.muted = false; }); }
+
+// a decision point: show the question, let them look around, wait for the talk to settle it
+async function ask(d, { until = null, look = true } = {}) {
+  G.decision = d; G.canLook = look; trip(d.step); objective(d); vis('dock', true); talk.ui.status(null);
+  if (talk.mode === 'keys' && !RECORD) $('kbin').focus();
+  const r = await decide(d, { until });
+  G.decision = null; G.canLook = false;
+  if (explore.on) { setExplore(false); await wait(1.1); }
+  await wait(r.timedOut ? 0.2 : 1.1);                    // let "…agrees ✓" be read before the scene moves
+  objective(null); talk.ui.status(null); vis('hintb', false);
+  if (r.choice) G.steps.push({ n: Math.min(5, d.step), who: r.proposer || 'A', text: r.quote ? r.quote.text : '' });
+  return r;
 }
-$('next').onclick = () => { const r = nextRes; nextRes = null; r?.(); };
+const leg = (ok, text, r, cost = 0) => { G.legs.push({ ok, text, cost, quote: r && r.quote ? `${nm(r.quote.who)}: “${r.quote.text}”` : '' }); if (!ok) G.wrong++; };
+
+// tools: look around, pocket map, hint, sound
 $('look').onclick = () => toggleLook();
-function toggleLook() { if ($('next').disabled && !explore.on) { showToast('You can look around when the trip is paused'); return; } setExplore(!explore.on); }
+function toggleLook() { if (!G.canLook && !explore.on) { showToast('You can look around when the trip stops for a decision'); return; } setExplore(!explore.on); }
 explore.onChange = on => { $('look').classList.toggle('on', on); vis('hint', on); };
-addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); $('next').click(); } if (e.key === 'l' || e.key === 'L') toggleLook(); if (e.key === 'Escape' && explore.on) setExplore(false); });
-$('replay').onclick = () => run();
+let mapOpen = false;
+function toggleMap(on = !mapOpen) { if (on && !G.playing) return; mapOpen = on; $('mapb').classList.toggle('on', on); vis('mapov', on); }
+$('mapb').onclick = () => toggleMap(); $('mapov').onclick = () => toggleMap(false);
+$('hintk').onclick = () => { if (G.decision) hintNow(G.decision); else showToast('Hints appear when you have something to decide'); };
+addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  if (e.key === 'l' || e.key === 'L') toggleLook();
+  if (e.key === 'm' || e.key === 'M') toggleMap();
+  if (e.key === 'h' || e.key === 'H') $('hintk').click();
+  if (e.key === 'Escape') { if (mapOpen) toggleMap(false); else if (explore.on) setExplore(false); }
+});
 
 // =================== sound: door chime, rumble, announcements ===================
 let ac = null, soundOn = false;
-$('sound').onclick = () => { soundOn = !soundOn; $('sound').textContent = soundOn ? '♪ Sound on' : '♪ Sound off'; $('sound').classList.toggle('on', soundOn); if (soundOn && !ac) ac = new AudioContext(); };
+$('sound').onclick = () => { soundOn = !soundOn; $('sound').textContent = soundOn ? '♪ On' : '♪ Off'; $('sound').classList.toggle('on', soundOn); if (soundOn && !ac) { try { ac = new AudioContext(); } catch { soundOn = false; } } if (!soundOn && 'speechSynthesis' in window) speechSynthesis.cancel(); };
+const beep = (f = 1320) => tone(f, 0, 0.18, 0.12);
+const buzz = () => { tone(180, 0, 0.12, 0.2); tone(180, 0.18, 0.12, 0.2); };
 function tone(f, t0, d, g = 0.15) { if (!ac || !soundOn) return; const o = ac.createOscillator(), v = ac.createGain(); o.type = 'sine'; o.frequency.value = f; v.gain.setValueAtTime(0, ac.currentTime + t0); v.gain.linearRampToValueAtTime(g, ac.currentTime + t0 + 0.02); v.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t0 + d); o.connect(v).connect(ac.destination); o.start(ac.currentTime + t0); o.stop(ac.currentTime + t0 + d + 0.05); }
 const chime = () => { tone(659, 0, 0.9); tone(523, 0.45, 1.2); };
 function rumble(sec) { if (!ac || !soundOn) return; const n = ac.sampleRate * sec, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < n; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5 * Math.sin(Math.PI * i / n); } const s = ac.createBufferSource(); s.buffer = b; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300; s.connect(f).connect(ac.destination); s.start(); }
@@ -170,7 +246,12 @@ const SHOT = {
   street:   { pos: [27, 13.8, 12.5], look: [17.2, 10.0, 0.2], fov: 34, explore: { minDist: 4, maxDist: 30, maxPolar: 1.5, box: box3([-26, 9, -16], [26, 14, 5]), cam: [[-28, 9.9, -5], [32, 24, 26]] } },
   stairsSt: { pos: [9.5, 8.2, 14.5], look: [12.5, 6.8, 0.5], fov: 38 },
   mezz:     { pos: [8.5, 7.0, 13], look: [4, 6.0, -1], fov: 36, explore: { minDist: 3, maxDist: 22, maxPolar: 1.62, box: box3([-14, 4.8, -15], [16, 8.6, 5]), cam: [[-14, 5.3, -14], [16, 8.2, 20]] } },
-  gatePOV:  { pos: [9.8, 7.5, 2.6], look: [2.8, 5.6, -0.4], fov: 40 },
+  gatePOV:  { pos: [9.8, 7.5, 2.6], look: [2.8, 5.6, -0.4], fov: 40, explore: { minDist: 3, maxDist: 22, maxPolar: 1.62, box: box3([-14, 4.8, -15], [16, 8.6, 5]), cam: [[-14, 5.3, -14], [16, 8.2, 20]] } },
+  streetWide: { pos: [3, 15.2, 36], look: [3, 11.9, 0], fov: 40, explore: { minDist: 4, maxDist: 44, maxPolar: 1.5, box: box3([-26, 9, -16], [26, 14, 5]), cam: [[-28, 9.9, -5], [32, 24, 40]] } },
+  e2:       { pos: [-12.6, 12.3, 9.2], look: [-16.6, 10.7, -0.4], fov: 36, explore: { minDist: 4, maxDist: 30, maxPolar: 1.5, box: box3([-26, 9, -16], [26, 14, 5]), cam: [[-28, 9.9, -5], [32, 24, 26]] } },
+  utStair:  { pos: [3.2, 7.6, -6.2], look: [-4.2, 5.4, -10.3], fov: 40 },
+  utPlat:   { pos: [-9.7, 2.6, -5.9], look: [-13.6, 1.9, -11.4], fov: 54, explore: { minDist: 2, maxDist: 14, maxPolar: 1.62, box: box3([-25, 0, -14], [25, 4.2, -7]), cam: [[-25, 0.5, -12.4], [25, 3.9, -5.7]] } },
+  platLocal: { pos: [-10.0, 2.35, -1.9], look: [-13.6, 1.5, 3.2], fov: 46 },
   signsPOV: { pos: [5.6, 6.6, -4.6], look: [-1.2, 6.8, -4.6], fov: 58, explore: { minDist: 2, maxDist: 16, maxPolar: 1.62, box: box3([-14, 4.8, -15], [16, 8.6, 5]), cam: [[-14, 5.3, -14], [16, 8.2, 20]] } },
   stairDn:  { pos: [-4.5, 4.6, 13], look: [-6.5, 2.6, 0], fov: 38 },
   platWide: { pos: [-6.5, 3.4, 13.5], look: [-12.5, 1.7, -2.5], fov: 36, explore: { minDist: 3, maxDist: 26, maxPolar: 1.62, box: box3([-25, 0, -14], [25, 4.2, 5]), cam: [[-25, 0.5, -2.2], [25, 3.9, 20]] } },
@@ -184,165 +265,371 @@ const SHOT = {
   hsMeet:   { pos: [23.6, 11.4, 6.6], look: [20.2, 10.3, 1.0], fov: 36 },
   hsEnd:    { pos: [6, 24, 58], look: [4, 4.5, -4], fov: 30, explore: { minDist: 14, maxDist: 70, maxPolar: 1.7, minAz: -1.2, maxAz: 1.2, box: box3([-26, -1, -14], [26, 12, 4]) } },
   rideIn:   { pos: [2.8, 1.7, 1.05], look: [-1.8, 1.3, -1.0], fov: 50, explore: { minDist: 0.6, maxDist: 4, maxPolar: 1.75, box: box3([-7.5, 0.6, -1.0], [7.5, 2.4, 1.0]), cam: [[-7.5, 0.8, -1.0], [7.5, 2.6, 1.1]] } },
-  rideKids: { pos: [0.6, 1.75, 0.95], look: [-2.0, 1.25, 0.3], fov: 44 },
+  rideKids: { pos: [1.7, 1.7, -0.85], look: [-2.0, 1.15, 0.5], fov: 46, explore: { minDist: 0.6, maxDist: 4, maxPolar: 1.75, box: box3([-7.5, 0.6, -1.0], [7.5, 2.4, 1.0]), cam: [[-7.5, 0.8, -1.0], [7.5, 2.6, 1.1]] } },
 };
 mapScene.userData.SHOT.wide.explore = mapScene.userData.SHOT.wide.explore;
 explore.hotspots = [...SU.hot.map(h => ({ ...h, scene: station })), ...HU.hot.map(h => ({ ...h, scene: heraldSc }))];
 
+const MS = mapScene.userData;
+const kidA = () => (active.scene === station ? kA : active.scene === ride ? rideKids[0] : active.scene === heraldSc ? hA : MS.pawns[0]);
+const kidB = () => (active.scene === station ? kB : active.scene === ride ? rideKids[1] : active.scene === heraldSc ? hB : MS.pawns[1]);
+$('mapov').prepend(MS.mapCanvas);
+// a short dip to dark for "a few minutes later" and for long walks nobody needs to watch
+async function dip(text = '', hold = 0.9) { const el = $('dip'); el.textContent = text; await tween(0.35, k => (el.style.opacity = k)); return async () => { await wait(hold); await tween(0.45, k => (el.style.opacity = 1 - k)); }; }
+const turnstile = (U, lane, dir = 1) => { const rot = U.rotors.reduce((b, r) => (Math.abs(r.z - lane) < Math.abs(b.z - lane) ? r : b)); return tween(0.7, kk => (rot.rotor.rotation.x = dir * kk * Math.PI * 2 / 3)).then(() => (rot.rotor.rotation.x = 0)); };
+function setClock(rows) { SU.rows.length = 0; SU.rows.push(...rows); SU.drawClock(0); }
+
 // =================== the trip ===================
 async function run() {
   const id = newRun(); const ok = () => alive(id);
-  setExplore(false); nextRes = null; $('next').disabled = true;
-  ['dock', 'pa', 'badge', 'hint', 'obj', 'note'].forEach(k => vis(k, false));
-  $('wipe').style.opacity = 0; $('dwl').style.display = $('dwr').style.display = 'none';
+  setExplore(false); toggleMap(false);
+  ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'hintb', 'doors', 'title', 'setup', 'result', 'report'].forEach(k => vis(k, false));
+  $('wipe').style.opacity = 0; $('dip').style.opacity = 0; $('dwl').style.display = $('dwr').style.display = 'none';
+  Object.assign(G, { min: MISSION.startMin, legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: 'Q', decision: null, playing: true, t0: clock.t });
+  resetTalk(); $('msgs').innerHTML = ''; $('time').textContent = $('phonet').textContent = fmt(G.min); idleCaption(); setKbWho('A');
+  $('na').textContent = nm('A'); $('nb').textContent = nm('B');
   // reset actors
   kA.position.set(21.2, SY, 1.6); kB.position.set(22.0, SY, 0.4); kA.rotation.y = kB.rotation.y = -Math.PI / 2;
-  qTrain.position.x = -120; nTrain.position.x = 120; rideState.speed = 0; herald.position.x = 140; hsLight.intensity = 0;
-  for (const t of [qTrain, rideTrain]) for (const s of [-1, 1]) doors(t, s, false, 0.01);
-  SU.drawClock(0);
+  qTrain.position.x = -120; nTrain.position.x = 120; rTrain.position.x = -120; wTrain.position.x = 120; rideState.speed = 0; herald.position.x = 140; hsLight.intensity = 0;
+  for (const t of [qTrain, rTrain, wTrain, rides.Q.train, rides.R.train]) for (const s of [-1, 1]) doors(t, s, false, 0.01);
+  setClock([{ r: 'Q', d: 'Coney Island', m: 2 }, { r: 'R', d: 'Bay Ridge–95 St', m: 5 }, { r: 'N', d: 'Coney Island', m: 7 }]);
+  emma.visible = true; HU.pole.visible = true; hTrain.visible = true;
+  MS.pawns.forEach((p, i) => p.position.set(MS.tW.x + (i ? 0.95 : 0.4), 0.03, MS.tW.z + 0.75));
 
   // ---------- 1. the paper map ----------
-  const MS = mapScene.userData; show(mapScene); setShot(MS.SHOT.wide); setStage('map'); step(1, 'Find the closest station');
+  show(mapScene); setShot(MS.SHOT.wide); setStage('map'); trip(1); vis('top', true);
   MS.setFold(1, 1.6); await wait(0.35); if (!ok()) return;
   await tween(1.5, k => MS.setFold(1 - k, 1.6 * (1 - k) * (1 - k)), k => 1 - Math.pow(1 - k, 3) * Math.cos(k * 4.2)); MS.setFold(0, 0);
-  vis('note', true);
-  dock('A', 'Where is 34th Street on the map?', ['Which station is closest?', 'Is it near 6th Avenue?']);
-  await pause(3); if (!ok()) return;
-  hideDock(); vis('note', false);
+  await emmaSays(...EMMA.intro); if (!ok()) return;
+  for (;;) {
+    const r = await ask(D.map); if (!ok()) return;
+    if (r.choice === 'herald') { leg(true, 'Picked 34 St–Herald Sq on the map', r); break; }
+    leg(false, `First idea: ${D.map.options.find(o => o.id === r.choice).label}`, r, 1);
+    await emmaSays(EMMA.map[r.choice]); addMin(1, true); if (!ok()) return;
+  }
+  vis('dock', false);
   await camTo(MS.SHOT.start, 1.3); await wait(0.3); await camTo(MS.SHOT.dive, 0.9, easeIn);
   const [cx, cy] = screenOf(MS.tW.clone()); await wipe(true, cx, cy, 0.55, 'Times Sq–42 St'); if (!ok()) return;
 
-  // ---------- 2. the street and the entrance ----------
-  show(station); setShot(SHOT.est); setStage('station');
+  // ---------- 2. the street: which entrance? ----------
+  show(station); setShot(SHOT.est); setStage('station'); trip(2);
   await wipe(false, W() / 2, H() * 0.45, 0.7);
-  step(2, 'Find the right entrance');
-  await wait(0.8); await camTo(SHOT.street, 3.0, ease, 2); if (!ok()) return;
-  dock('B', 'Is this entrance for the N and Q?', ['Which lines stop here?', 'Can we get downtown here?']);
-  await pause(3); if (!ok()) return;
-  hideDock();
+  await wait(0.6); await camTo(SHOT.streetWide, 2.6, ease, 1.5); if (!ok()) return;
+  {
+    const r = await ask(D.entrance); if (!ok()) return;
+    if (r.choice === 'e123') {
+      leg(false, 'Walked to the 1 2 3 entrance first', r, 3);
+      walkPath(kA, [[10, SY, 2.9]], 2.2); walkPath(kB, [[11, SY, 2.0]], 2.2); camTo(SHOT.street, 2.0);
+      await wait(2.2); const back = await dip(); if (!ok()) return;
+      kA.position.set(-11.5, SY, 2.9); kB.position.set(-10.6, SY, 2.0); setShot(SHOT.e2);
+      const w1 = walkPath(kA, [[-15.6, SY, 2.4]], 1.6, { face: Math.PI }), w2 = walkPath(kB, [[-14.3, SY, 2.2]], 1.6, { face: Math.PI });
+      await back(); await Promise.all([w1, w2]); if (!ok()) return;
+      await ask(D.entranceBack); if (!ok()) return;
+      walkPath(kA, [[-9, SY, 2.9]], 2.2); walkPath(kB, [[-8, SY, 2.0]], 2.2); await wait(1.4);
+      const back2 = await dip('3 minutes later'); addMin(3, true);
+      kA.position.set(21.2, SY, 1.6); kB.position.set(22.0, SY, 0.4); kA.rotation.y = kB.rotation.y = -Math.PI / 2; setShot(SHOT.street);
+      await back2(); if (!ok()) return;
+    } else { leg(true, 'Found the N Q R W entrance', r); camTo(SHOT.street, 2.0); await wait(1.2); }
+  }
   // walk to the stairs and down: the camera follows them through the cut, into the mezzanine
   const stz = L.stStair.z;
   const wA = walkPath(kA, [[17.6, SY, stz + 0.45], [16.6, SY, stz + 0.45], [9.4, MZ, stz + 0.45], [6.6, MZ, 0.06]], 1.55);
   const wB = wait(0.5).then(() => walkPath(kB, [[17.9, SY, stz - 0.35], [16.6, SY, stz - 0.35], [9.4, MZ, stz - 0.35], [6.8, MZ, -1.26]], 1.55));
-  await wait(1.6); camTo(SHOT.stairsSt, 3.0); await wait(3.2); camTo(SHOT.mezz, 3.0);
-  step(3, 'Get through the gate');
-  await Promise.all([wA, wB]); if (!ok()) return;
+  await wait(1.6); camTo(SHOT.stairsSt, 3.0); await wait(3.2); camTo(SHOT.mezz, 3.0); trip(3);
+  await Promise.all([wA, wB]); addMin(1); if (!ok()) return;
 
   // ---------- 3. the turnstiles ----------
   await camTo(SHOT.gatePOV, 1.6);
-  dock('A', 'Can we tap a phone here?', ['How much is one ride?', 'Do we need a MetroCard?']);
-  await pause(3); if (!ok()) return; hideDock();
+  {
+    const r = await ask(D.pay); if (!ok()) return;
+    if (r.choice === 'ask') { showToast('<b>Station agent</b> · “Just tap your phone or card on the reader.”'); await wait(2.4); }
+    leg(true, 'Tapped in at the turnstile', r);
+  }
   await Promise.all([walkPath(kA, [[4.25, MZ, 0.06]], 1.3, { face: -Math.PI / 2 }), walkPath(kB, [[4.45, MZ, -1.26]], 1.3, { face: -Math.PI / 2 })]);
   for (const [k, lane] of [[kA, 0.06], [kB, -1.26]]) {
     gesture(k, 'tap', 1.0);
     const g = SU.gates.children.reduce((b, c) => (Math.abs(c.position.z - (lane - 0.66)) < Math.abs(b.position.z - (lane - 0.66)) ? c : b));
-    const rd = g.userData.reader; const m0 = rd.material.color.clone();
+    const rd = g.userData.reader;
     tween(0.9, k2 => rd.material.color.setRGB(lerp(1, 0.55, k2 < 0.5 ? k2 * 2 : 2 - k2 * 2), 1, lerp(1, 0.6, k2 < 0.5 ? k2 * 2 : 2 - k2 * 2)));
-    showToast('<b>GO</b> · fare paid');
-    await wait(0.7);
-    const rot = SU.rotors.reduce((b, r) => (Math.abs(r.z - lane) < Math.abs(b.z - lane) ? r : b));
-    tween(0.7, kk => (rot.rotor.rotation.x = kk * Math.PI * 2 / 3));
+    showToast('<b>GO</b> · fare paid'); beep();
+    await wait(0.7); turnstile(SU, lane);
     await walkPath(k, [[1.6, MZ, lane]], 1.3);
-    rot.rotor.rotation.x = 0;
   }
   if (!ok()) return;
-  // ---------- which stairs? downtown or uptown ----------
-  await Promise.all([walkPath(kA, [[0.9, MZ, -2.0]], 1.2, { face: -Math.PI / 2 }), walkPath(kB, [[1.0, MZ, -3.0]], 1.2, { face: -Math.PI / 2 })]);
-  await camTo(SHOT.signsPOV, 1.6);
-  step(4, 'Find the downtown platform');
-  dock('B', 'Which way is downtown?', ['Is 34th Street downtown?', 'Should we go left or right?']);
-  await pause(3.5); if (!ok()) return; hideDock();
-  gesture(kB, 'point', 1.2); await wait(0.6);
-  const sA = walkPath(kA, [[-2.4, MZ, 0.42], [-10.6, 0, 0.42], [-13.6, 0, -1.4]], 1.5, { face: Math.PI });
-  const sB = wait(0.45).then(() => walkPath(kB, [[-2.4, MZ, -0.42], [-10.6, 0, -0.42], [-14.5, 0, -1.55]], 1.5, { face: Math.PI }));
-  await wait(1.2); camTo(SHOT.stairDn, 3.2); await wait(3.3); camTo(SHOT.platWide, 2.6);
-  // an uptown N rolls through behind the columns, so the other side is felt, not just seen
-  arrive(nTrain, -40, 7.5).then(() => wait(2)).then(() => depart(nTrain, -90, 6));
-  await Promise.all([sA, sB]); if (!ok()) return;
 
-  // ---------- 4. the platform: express or local? ----------
-  dock('B', 'Does the Q stop at 34th Street?', ['Is the express faster?', 'Which side is the Q?']);
-  SU.rows[0].m = 2;
-  tween(12, k => SU.drawClock(k * 60), k => k);
-  await pause(3.5); if (!ok()) return; hideDock();
-  await camTo(SHOT.platPOV, 1.8);
-  // the Q pulls in: brakes from speed to a stop with the middle car's door right at the kids
-  rumble(6.5); cam.shake = 0.0;
-  const stopX = -13.6 - qTrain.userData.cars[2].position.x - (-2.0);
-  await arrive(qTrain, stopX, 6.5); if (!ok()) return;
-  SU.rows[0].m = 0; SU.drawClock(0);
-  await wait(0.4); chime(); await doors(qTrain, 1, true, 1.4);
-  dock('A', 'This is the Q to Coney Island. Let’s go!', ['Hurry, the doors are open!']);
-  await pause(2.5); if (!ok()) return; hideDock();
-  const dX = doorX(qTrain, 2, 1);
-  camTo(SHOT.board, 1.8);
-  await Promise.all([walkPath(kA, [[dX + 0.2, 0, -2.0], [dX + 0.2, 0, -3.6]], 1.4), wait(0.35).then(() => walkPath(kB, [[dX - 0.3, 0, -2.0], [dX - 0.3, 0, -3.5]], 1.4))]);
+  // ---------- 4. which stairs? downtown or uptown ----------
+  await Promise.all([walkPath(kA, [[0.9, MZ, -2.0]], 1.2, { face: -Math.PI / 2 }), walkPath(kB, [[1.0, MZ, -3.0]], 1.2, { face: -Math.PI / 2 })]);
+  await camTo(SHOT.signsPOV, 1.6); trip(4); addMin(1);
+  {
+    const r = await ask(D.stairs); if (!ok()) return;
+    if (r.choice === 'uptown') {
+      leg(false, 'Took the Uptown & Queens stairs', r, 4);
+      gesture(kB, 'point', 1.2); await wait(0.5);
+      const uA = walkPath(kA, [[-1.4, MZ, -9.9], [-3.0, MZ, -10.05], [-10.4, 0, -10.05], [-12.4, 0, -10.6]], 1.6, { face: Math.PI });
+      const uB = wait(0.5).then(() => walkPath(kB, [[-1.4, MZ, -10.7], [-3.0, MZ, -10.85], [-10.4, 0, -10.85], [-13.5, 0, -10.9]], 1.6, { face: Math.PI }));
+      await wait(2.2); camTo(SHOT.utStair, 2.4); await wait(4.0); camTo(SHOT.utPlat, 2.8);
+      await Promise.all([uA, uB]); if (!ok()) return;
+      rumble(6); arrive(wTrain, -11.5, 6.5).then(() => { chime(); doors(wTrain, -1, true, 1.4); });
+      await wait(4.5);
+      announce('This is an uptown W local train to Astoria. The next stop is 49th Street.', 5);
+      for (;;) {
+        const q = await ask(D.wrongPlatform); if (!ok()) return;
+        if (q.choice === 'back') break;
+        await announce('Stand clear of the closing doors, please.', 2.4);
+        chime(); await doors(wTrain, -1, false, 1.2); depart(wTrain, -110, 7);
+        showToast('The doors closed before you got on. This train was going <b>uptown</b>.'); await wait(2.6);
+      }
+      doors(wTrain, -1, false, 1.2).then(() => depart(wTrain, -110, 7));
+      walkPath(kA, [[-10.4, 0, -10.05], [-6, 2.9, -10.05]], 1.7); walkPath(kB, [[-10.4, 0, -10.85], [-7, 2.2, -10.85]], 1.7);
+      await wait(2.4); const back = await dip('4 minutes later'); addMin(4, true); if (!ok()) return;
+      kA.position.set(-1.2, MZ, 0.42); kB.position.set(-0.6, MZ, -0.42); setShot(SHOT.stairDn);
+      const sA = walkPath(kA, [[-2.4, MZ, 0.42], [-10.6, 0, 0.42], [-13.6, 0, -1.4]], 1.5, { face: Math.PI });
+      const sB = wait(0.45).then(() => walkPath(kB, [[-2.4, MZ, -0.42], [-10.6, 0, -0.42], [-14.5, 0, -1.55]], 1.5, { face: Math.PI }));
+      await back(); await wait(2.6); camTo(SHOT.platWide, 2.6);
+      await Promise.all([sA, sB]); if (!ok()) return;
+    } else {
+      leg(true, 'Took the Downtown & Brooklyn stairs', r);
+      gesture(kB, 'point', 1.2); await wait(0.6);
+      const sA = walkPath(kA, [[-2.4, MZ, 0.42], [-10.6, 0, 0.42], [-13.6, 0, -1.4]], 1.5, { face: Math.PI });
+      const sB = wait(0.45).then(() => walkPath(kB, [[-2.4, MZ, -0.42], [-10.6, 0, -0.42], [-14.5, 0, -1.55]], 1.5, { face: Math.PI }));
+      await wait(1.2); camTo(SHOT.stairDn, 3.2); await wait(3.3); camTo(SHOT.platWide, 2.6);
+      // an uptown N rolls through behind the columns, so the other side is felt, not just seen
+      arrive(nTrain, -40, 7.5).then(() => wait(2)).then(() => depart(nTrain, -90, 6));
+      await Promise.all([sA, sB]); if (!ok()) return;
+    }
+  }
+
+  // ---------- the platform: which train? ----------
+  let route = 'Q';
+  {
+    const r = await ask(D.train); if (!ok()) return;
+    route = r.choice === 'r' ? 'R' : 'Q';
+    // the surprise: just as they settle on the Q, it is delayed (the AI director decides; offline it usually happens)
+    const surprise = route === 'Q' && (r.event === 'delayQ' || talk.mode === 'demo' || (!r.event && Math.random() < 0.65));
+    if (surprise) {
+      leg(true, 'Chose the Q express', r);
+      chime(); setClock([{ r: 'R', d: 'Bay Ridge–95 St', m: 5 }, { r: 'N', d: 'Coney Island', m: 7 }, { r: 'Q', d: 'Coney Island · delayed', m: 12 }]);
+      G.events.push({ kind: 'delay', title: 'The Q is delayed' });
+      await announce('Attention, please. Downtown Q trains are delayed because of signal problems. We apologize for the inconvenience.', 6); if (!ok()) return;
+      const q = await ask(D.delay); if (!ok()) return;
+      route = q.choice === 'r' ? 'R' : 'Q';
+      if (route === 'R') leg(true, 'Q delayed: switched to the R local', q);
+      else { leg(false, 'Q delayed: waited 12 minutes for it', q, 10); const b = await dip('12 minutes later'); addMin(10, true); setClock([{ r: 'Q', d: 'Coney Island', m: 2 }, { r: 'R', d: 'Bay Ridge–95 St', m: 4 }, { r: 'N', d: 'Coney Island', m: 9 }]); await b(); }
+    } else leg(true, route === 'Q' ? 'Chose the Q express' : 'Chose the R local', r);
+  }
+  G.route = route; vis('dock', false);
+  if (route === 'Q') {
+    tween(8, k => SU.drawClock(k * 60), k => k);
+    await camTo(SHOT.platPOV, 1.8);
+    // the Q pulls in: brakes from speed to a stop with the middle car's door right at the kids
+    rumble(6.5);
+    const stopX = -13.6 - qTrain.userData.cars[2].position.x - (-2.0);
+    await wait(1.5); await arrive(qTrain, stopX, 6.5); if (!ok()) return;
+    addMin(2); await wait(0.4); chime(); await doors(qTrain, 1, true, 1.4);
+    const dX = doorX(qTrain, 2, 1);
+    camTo(SHOT.board, 1.8);
+    await Promise.all([walkPath(kA, [[dX + 0.2, 0, -2.0], [dX + 0.2, 0, -3.6]], 1.4), wait(0.35).then(() => walkPath(kB, [[dX - 0.3, 0, -2.0], [dX - 0.3, 0, -3.5]], 1.4))]);
+  } else {
+    const b = await dip('5 minutes later'); addMin(5); setClock([{ r: 'R', d: 'Bay Ridge–95 St', m: 0 }, { r: 'N', d: 'Coney Island', m: 2 }, { r: 'Q', d: 'Coney Island · delayed', m: 7 }]);
+    kA.position.set(-13.6, 0, 0.9); kB.position.set(-14.5, 0, 0.8); kA.rotation.y = kB.rotation.y = 0; setShot(SHOT.platLocal);
+    await b(); rumble(6.5);
+    const stopX = -13.6 - rTrain.userData.cars[2].position.x - (-2.0);
+    await arrive(rTrain, stopX, 6.5); if (!ok()) return;
+    await wait(0.4); chime(); await doors(rTrain, -1, true, 1.4);
+    const dX = doorX(rTrain, 2, 1);
+    await Promise.all([walkPath(kA, [[dX + 0.2, 0, 2.0], [dX + 0.2, 0, 3.6]], 1.4), wait(0.35).then(() => walkPath(kB, [[dX - 0.3, 0, 2.0], [dX - 0.3, 0, 3.5]], 1.4))]);
+  }
   announce('Stand clear of the closing doors, please.', 2.2);
   await wait(1.0); chime();
   await doorWipe(true, 0.7); if (!ok()) return;
 
-  // ---------- 5. the ride ----------
-  show(ride); setShot(SHOT.rideIn); step(5, 'Ride to the right stop');
-  for (const s of [-1, 1]) doors(rideTrain, s, false, 0.01);
+  // ---------- 5. the ride: where do we get off? ----------
+  const RD = rides[route]; rides.Q.train.visible = route === 'Q'; rides.R.train.visible = route === 'R'; rideCar = RD.car; rideCar.add(...rideKids);
+  show(ride); setShot(SHOT.rideIn); trip(5);
   tween(4, k => (rideState.speed = 16 * k), easeIn);
   await doorWipe(false, 0.7);
-  await announce('This is a Coney Island–bound Q express train. The next stop is 34th Street–Herald Square.', 5.5); if (!ok()) return;
-  await camTo(SHOT.rideKids, 2.2);
-  dock('A', 'Is the next stop ours?', ['How many stops is it?', 'Do we get off at Herald Square?']);
-  await pause(3.5); if (!ok()) return; hideDock();
-  await camTo(SHOT.rideIn, 1.6);
+  await announce(`This is a ${route === 'Q' ? 'Coney Island–bound Q express' : 'Bay Ridge–bound R local'} train. The next stop is 34th Street–Herald Square.`, 5.5); if (!ok()) return;
+  await camTo(SHOT.rideKids, 2.0);
+  let closeDoors; const doorsShut = new Promise(res => (closeDoors = res));
+  let got = null; const dec = ask(D.getOff, { until: doorsShut }).then(r => (got = r));
+  await Promise.race([dec, wait(talk.mode === 'demo' ? 30 : 16)]); if (!ok()) return;
   // arrival: the tunnel slows, the Herald Sq tiles slide in and stop
   announce('34th Street–Herald Square. Transfer is available to the B, D, F, M trains.', 5.2);
+  camTo(SHOT.rideIn, 1.6);
   hsLight.intensity = 0; herald.position.x = 70;
   await tween(5.5, k => { rideState.speed = 16 * (1 - k); herald.position.x = 70 * (1 - k) * (1 - k); hsLight.intensity = 12 * smooth(Math.min(1, k * 2)); }, k => k);
   if (!ok()) return;
-  await wait(0.4); chime(); await doors(rideTrain, -1, true, 1.4);
-  await wait(0.5); await doorWipe(true, 0.6); if (!ok()) return;
-
-  // ---------- 6. Herald Sq: out of the train, pick the exit, up to the street ----------
-  show(heraldSc); setShot(SHOT.hsOut); doors(hTrain, 1, true, 0.01);
-  const hx = doorX(hTrain, 2, 1);
-  hA.position.set(hx + 0.2, 0, -3.5); hB.position.set(hx - 0.3, 0, -3.7); hA.rotation.y = hB.rotation.y = 0;
-  emma.position.set(21.4, SY, 2.4); emma.rotation.y = -Math.PI / 2;
-  step(6, 'Take the exit closest to 5th Avenue');
-  await doorWipe(false, 0.6);
-  await Promise.all([walkPath(hA, [[hx + 0.2, 0, -1.6], [-15.0, 0, -0.6]], 1.4, { face: 0 }), wait(0.3).then(() => walkPath(hB, [[hx - 0.3, 0, -1.8], [-16.0, 0, -1.0]], 1.4, { face: 0 }))]);
+  await wait(0.4); chime(); await doors(RD.train, -1, true, 1.4);
+  if (!got) {                                             // still undecided with the doors open: they have a few seconds
+    vis('doors', true);
+    for (let s = 9; s > 0 && !got; s--) { $('doorsn').textContent = s; if (s <= 3) beep(880); await wait(1); }
+    vis('doors', false); closeDoors(); await dec;
+  } else closeDoors();
   if (!ok()) return;
-  doors(hTrain, 1, false, 1.4).then(() => depart(hTrain, 90, 7));
+  addMin(2);
+  const off = got.choice === 'off' && got.agreed;
+  if (off) { leg(true, 'Got off at 34 St–Herald Sq', got); vis('dock', false); await wait(0.3); await doorWipe(true, 0.6); if (!ok()) return; }
+  else {
+    // missed it: the doors close, the train goes on, and the paper map shows how far they went
+    const far = route === 'Q' ? { name: '14 St–Union Sq', cost: 11, pts: [[890, st(28.5)], [990, st(22.6)]] } : { name: '28 St', cost: 6, pts: [[890, st(28.5)]] };
+    leg(false, `Missed the stop and rode to ${far.name}`, got, far.cost);
+    announce('Stand clear of the closing doors, please.', 2.2); chime(); await doors(RD.train, -1, false, 1.2);
+    tween(3, k => { rideState.speed = 16 * k; herald.position.x = -60 * k * k; }, k => k); await wait(1.6);
+    vis('dock', false); const b = await dip(); if (!ok()) return;
+    show(mapScene); setStage('map'); const hp = MS.px2w(810, st(34)); setShot({ pos: [hp.x + 1.5, 9.5, hp.z + 8.5], look: [hp.x + 0.6, 0, hp.z + 1.2], fov: 30 });
+    MS.pawns.forEach((p, i) => p.position.set(hp.x + (i ? 0.55 : 0), 0.03, hp.z + 0.5));
+    await b(); emmaSays(EMMA.missed);
+    const path = [[810, st(34)], ...far.pts].map(([x, y]) => MS.px2w(x, y));
+    const ride2 = (pts, sec) => tween(sec, k => { const f = k * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(f)), p = pts[i].clone().lerp(pts[i + 1], f - i); MS.pawns.forEach((pw, j) => pw.position.set(p.x + (j ? 0.55 : 0), 0.03, p.z + 0.5)); });
+    await ride2(path, 2.6);
+    $('badge').innerHTML = `<i>${route}</i>${far.name}<small>+${far.cost} min</small>`; vis('badge', true); addMin(far.cost, true);
+    await wait(2.2); vis('badge', false); await ride2([...path].reverse(), 2.4); await wait(0.5);
+    const [mx, my] = screenOf(hp.clone()); await wipe(true, mx, my, 0.55, '34 St–Herald Sq'); if (!ok()) return;
+  }
+
+  // ---------- 6. Herald Sq: pick the exit, up to the street ----------
+  const onTrain = off && route === 'Q';
+  hTrain.visible = onTrain;
+  show(heraldSc); setStage('station'); setShot(SHOT.hsOut); trip(6); if (onTrain) doors(hTrain, 1, true, 0.01);
+  const hx = doorX(hTrain, 2, 1);
+  hA.position.set(hx + 0.2, 0, onTrain ? -3.5 : -1.2); hB.position.set(hx - 0.3, 0, onTrain ? -3.7 : -1.4); hA.rotation.y = hB.rotation.y = 0;
+  emma.position.set(21.4, SY, 2.4); emma.rotation.y = -Math.PI / 2;
+  if (off) await doorWipe(false, 0.6); else await wipe(false, W() / 2, H() / 2, 0.6);
+  await Promise.all([walkPath(hA, [[hx + 0.2, 0, -1.2], [-15.0, 0, -0.6]], 1.4, { face: 0 }), wait(0.3).then(() => walkPath(hB, [[hx - 0.3, 0, -1.4], [-16.0, 0, -1.0]], 1.4, { face: 0 }))]);
+  if (!ok()) return;
+  if (onTrain) doors(hTrain, 1, false, 1.4).then(() => depart(hTrain, 90, 7));
   await camTo(SHOT.hsExits, 1.8);
-  dock('B', 'Which exit is closer to 5th Avenue?', ['Is 5th Avenue east of Broadway?', 'Should we take the 34th Street exit?']);
-  await pause(4); if (!ok()) return; hideDock();
-  gesture(hA, 'point', 1.2); await wait(0.5);
-  const uA = walkPath(hA, [[-10.8, 0, 0.42], [-2.4, MZ, 0.42], [4.6, MZ, 0.06], [1.6 + 0, MZ, 0.06]].slice(0, 2).concat([[1.6, MZ, 0.06], [4.6, MZ, 0.06], [9.4, MZ, 0.95], [16.6, SY, 0.95], [19.4, SY, 1.9]]), 1.5, { face: Math.PI / 2 });
-  const uB = wait(0.45).then(() => walkPath(hB, [[-10.8, 0, -0.42], [-2.4, MZ, -0.42], [1.6, MZ, -1.26], [4.6, MZ, -1.26], [9.4, MZ, 0.2], [16.6, SY, 0.2], [19.2, SY, 0.9]], 1.5, { face: Math.PI / 2 }));
-  await wait(1.0); camTo(SHOT.hsUp, 3.0); await wait(4.2); camTo(SHOT.hsGates, 3.0);
-  // the exit gates turn as they pass
-  for (const lane of [0.06, -1.26]) { const rot = HU.rotors.reduce((b2, r) => (Math.abs(r.z - lane) < Math.abs(b2.z - lane) ? r : b2)); wait(lane > 0 ? 1.6 : 2.2).then(() => tween(0.7, kk => (rot.rotor.rotation.x = -kk * Math.PI * 2 / 3))); }
-  await until(() => hA.position.x > 7.5); camTo(SHOT.hsStreet, 3.4, ease, 1.5);
-  await Promise.all([uA, uB]); if (!ok()) return;
+  const ex = await ask(D.exit); if (!ok()) return;
+  vis('dock', false);
+  const wrongExit = ex.choice === 'e32';
+  if (wrongExit) {
+    leg(false, 'Took the 32 St & 6 Av exit', ex, 4);
+    gesture(hB, 'point', 1.2); await wait(0.5);
+    walkPath(hA, [[-21, 0, -0.5]], 1.7); walkPath(hB, [[-22, 0, -1.0]], 1.7); await wait(2.6);
+    const b = await dip(); if (!ok()) return;
+    emma.visible = false; HU.pole.visible = false; hA.position.set(16.0, SY, 0.95); hB.position.set(15.2, SY, 0.2); setShot(SHOT.hsStreet);
+    const w1 = walkPath(hA, [[19.4, SY, 1.9]], 1.5, { face: Math.PI / 2 }), w2 = walkPath(hB, [[19.2, SY, 0.9]], 1.5, { face: Math.PI / 2 });
+    await b(); addMin(2); await Promise.all([w1, w2]);
+    hA.userData.look = 0.7; hB.userData.look = -0.7; await wait(1.0); hA.userData.look = -0.6; hB.userData.look = 0.6;
+    await emmaSays(EMMA.lost); if (!ok()) return;
+    hA.userData.look = hB.userData.look = 0;
+    await ask(D.lost); if (!ok()) return; vis('dock', false);
+    const b2 = await dip('4 minutes later'); addMin(4, true); emma.visible = true; HU.pole.visible = true; await b2();
+  } else {
+    leg(true, 'Took the 34 St exit', ex);
+    gesture(hA, 'point', 1.2); await wait(0.5);
+    const uA = walkPath(hA, [[-10.8, 0, 0.42], [-2.4, MZ, 0.42], [1.6, MZ, 0.06], [4.6, MZ, 0.06], [9.4, MZ, 0.95], [16.6, SY, 0.95], [19.4, SY, 1.9]], 1.5, { face: Math.PI / 2 });
+    const uB = wait(0.45).then(() => walkPath(hB, [[-10.8, 0, -0.42], [-2.4, MZ, -0.42], [1.6, MZ, -1.26], [4.6, MZ, -1.26], [9.4, MZ, 0.2], [16.6, SY, 0.2], [19.2, SY, 0.9]], 1.5, { face: Math.PI / 2 }));
+    await wait(1.0); camTo(SHOT.hsUp, 3.0); await wait(4.2); camTo(SHOT.hsGates, 3.0);
+    for (const lane of [0.06, -1.26]) wait(lane > 0 ? 1.6 : 2.2).then(() => turnstile(HU, lane, -1));
+    await until(() => hA.position.x > 7.5); camTo(SHOT.hsStreet, 3.4, ease, 1.5);
+    await Promise.all([uA, uB]); addMin(2); if (!ok()) return;
+  }
 
   // ---------- Emma ----------
   await camTo(SHOT.hsMeet, 1.6);
   gesture(emma, 'wave', 2.2); await wait(0.4); gesture(hA, 'wave', 1.8); gesture(hB, 'wave', 1.6);
-  dock('A', 'Hi Emma! Sorry, are we late?', ['We took the Q express!', 'Is this 5th Avenue?']);
-  await pause(3.5); if (!ok()) return; hideDock();
-  [...$('trip').querySelectorAll('span')].forEach(s => (s.className = 'done'));
-  $('objn').textContent = 'Trip complete'; $('objt').textContent = 'You met Emma at 3 PM';
-  vis('badge', true); $('badge').innerHTML = '<i>Q</i>Times Sq → 34 St–Herald Sq';
-  await camTo(SHOT.hsEnd, 4.0, ease, 3);
-  await wait(1.5); vis('badge', false);
-  $('next').disabled = false; nextRes = null;
+  trip(7); await wait(2.2); if (!ok()) return;
+  G.playing = false; G.seconds = Math.round(clock.t - G.t0);
+  camTo(SHOT.hsEnd, 4.0, ease, 3);
+  await wait(1.6); showResult();
   window.__done = true;
 }
 
+// =================== result and feedback ===================
+function stats() {
+  const s = { A: { turns: 0, words: 0, q: 0 }, B: { turns: 0, words: 0, q: 0 } };
+  for (const t of talk.turns) { const p = s[t.who]; p.turns++; p.words += t.text.split(/\s+/).length; if (/\?\s*$|^(where|which|what|how|why|who|can|could|should|do|does|did|is|are)\b/i.test(t.text)) p.q++; }
+  return s;
+}
+function showResult() {
+  const late = G.min - MISSION.dueMin, stars = late > 0 ? 1 : G.wrong ? 2 : 3;
+  $('rh').textContent = late > 0 ? 'You made it. A little late!' : G.wrong ? 'You met Emma on time!' : 'A perfect trip!';
+  $('stars').innerHTML = '★'.repeat(stars) + `<s>${'★'.repeat(3 - stars)}</s>`;
+  $('rt').textContent = fmt(G.min);
+  $('rs').className = late > 0 ? 'late' : 'ok'; $('rs').textContent = late > 0 ? `${late} min late · ${G.wrong} wrong turn${G.wrong === 1 ? '' : 's'}` : `${-late} min early · ${G.wrong} wrong turn${G.wrong === 1 ? '' : 's'}`;
+  $('legs').innerHTML = G.legs.map(l => `<div class="${l.ok ? '' : 'x'}"><i>${l.ok ? '✓' : '↺'}</i><span>${esc(l.text)}${l.quote ? `<q>${esc(l.quote)}</q>` : ''}</span><em>${l.cost ? `+${l.cost} min` : ''}</em></div>`).join('');
+  const s = stats(), tot = s.A.words + s.B.words || 1, shareA = Math.round(s.A.words / tot * 100);
+  $('share').firstElementChild.style.width = shareA + '%';
+  $('nums').innerHTML = ['A', 'B'].map(w => `<div class="${w.toLowerCase()}"><b>${esc(nm(w))}</b>${w === 'A' ? shareA : 100 - shareA}% of the talk · ${s[w].turns} turns · ${s[w].q} question${s[w].q === 1 ? '' : 's'}</div>`).join('');
+  const low = shareA < 35 ? 'A' : shareA > 65 ? 'B' : null;
+  $('coach').textContent = low ? `${nm(low)} spoke less this time. Next trip, ${nm(low)} suggests first.` : 'You shared the talking well. Try adding a reason with “because” next time.';
+  vis('top', false); vis('dock', false); vis('phone', false); vis('result', true);
+}
+$('again').onclick = () => { vis('result', false); toTitle(); };
+$('full').onclick = async () => {
+  $('repin').innerHTML = '<h2>Writing your feedback…</h2><p class="sub">The coach is reading what you said.</p>'; vis('result', false); vis('report', true);
+  const payload = { code: CODE(), mission: { id: MISSION.id, goal: MISSION.goal }, names: talk.names, turns: talk.turns.map(t => ({ who: t.who, text: t.text, t: t.t })), steps: G.steps.slice(0, 5), events: G.events, seconds: G.seconds || 0 };
+  const rep = await askReport(payload, CODE() ? {} : { fetch: async () => ({ ok: false }) });
+  const pl = w => { const p = rep.players[w] || { good: [], next: {} }; return `<section class="${w.toLowerCase()}"><h3><i></i>${esc(nm(w))}</h3><h5>What went well</h5><ul>${(p.good || []).map(g => `<li>${esc(g)}</li>`).join('')}</ul><h5>Try next time</h5><p>${esc((p.next && p.next.text) || '')}</p>${p.next && p.next.example ? `<p><q>“${esc(p.next.example)}”</q></p>` : ''}${p.next && p.next.ko ? `<p class="ko">${esc(p.next.ko)}</p>` : ''}</section>`; };
+  const scenes = []; for (const t of talk.turns) { const title = (D[t.scene] && D[t.scene].title) || ''; if (!scenes.length || scenes[scenes.length - 1].title !== title) scenes.push({ title, turns: [] }); scenes[scenes.length - 1].turns.push(t); }
+  $('repin').innerHTML = `<h2>${esc(rep.headline)}</h2><p class="sub">${esc(rep.teamwork || '')}${rep.fallback ? ' · quick feedback (the AI coach is offline)' : ''}</p>
+    <div class="two">${pl('A')}${pl('B')}</div>
+    ${(rep.better || []).length ? `<section class="wide"><h3>Say it better</h3><div class="better">${rep.better.map(b => `<div><s>${esc(b.said)}</s><i>→</i><s class="new">${esc(b.better)}</s><small>${esc(b.why || '')}</small></div>`).join('')}</div></section>` : ''}
+    <section class="wide"><h3>Useful phrases</h3><div class="chips">${(rep.phrasesUsed || []).map(p => `<span>✓ ${esc(p)}</span>`).join('')}${(rep.phrasesNext || []).map(p => `<span class="next">Try: ${esc(p)}</span>`).join('')}</div></section>
+    <section class="wide"><h3>What you said</h3><div class="log">${scenes.map(s => `<h6>${esc(s.title)}</h6>` + s.turns.map(t => `<p><b class="${t.who.toLowerCase()}">${esc(nm(t.who))}</b><span>${esc(t.text)}</span></p>`).join('')).join('')}</div></section>
+    <footer><button class="btn" id="rback" type="button">Back</button><button class="btn go" id="ragain" type="button">Play again</button></footer>`;
+  $('rback').onclick = () => { vis('report', false); vis('result', true); };
+  $('ragain').onclick = () => { vis('report', false); toTitle(); };
+};
+
+// =================== title and setup ===================
+const CODE = () => ($('inCode').value || Q.get('code') || '').trim();
+let titleDrift = null;
+function toTitle() {
+  newRun(); stopMic(); G.playing = false;
+  ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'hintb', 'doors', 'setup', 'result', 'report', 'top'].forEach(k => vis(k, false));
+  $('dip').style.opacity = 0; $('wipe').style.opacity = 0;
+  show(mapScene); setStage('title'); MS.setFold(1, 0.25); setShot({ pos: [5.5, 7.5, 12.5], look: [-3.2, 0.6, 0.5], fov: 30 });
+  titleDrift?.(); const t0 = clock.t; titleDrift = onTick(() => { if (document.body.dataset.stage !== 'title') return; const a = (clock.t - t0) * 0.05; cam.pos.set(5.5 + Math.sin(a) * 1.2, 7.5, 12.5 + Math.cos(a) * 0.6); });
+  vis('title', true);
+}
+let inputMode = 'keys';
+function setMode(m) {
+  inputMode = m; $('mMic').classList.toggle('on', m === 'mic'); $('mKeys').classList.toggle('on', m === 'keys');
+  $('codeRow').style.display = 'flex'; $('snote').className = 'note';
+  $('snote').innerHTML = m === 'mic' ? 'The game listens to both of you through one microphone. Enter your <b>class code</b>, then you will each say hello.' : 'Type each line and press Enter. Tab switches the speaker. With a <b>class code</b> the AI director reads your talk; without one the game uses simple rules.';
+}
+$('mMic').onclick = () => setMode('mic'); $('mKeys').onclick = () => setMode('keys');
+$('tstart').onclick = () => { vis('title', false); setMode(inputMode); vis('setup', true); };
+$('tdemo').onclick = () => begin('demo');
+$('sback').onclick = () => { vis('setup', false); vis('title', true); };
+$('sgo').onclick = async () => {
+  talk.names.A = $('inA').value.trim() || 'Minji'; talk.names.B = $('inB').value.trim() || 'Junho';
+  if (inputMode === 'mic') {
+    const note = $('snote'); $('sgo').disabled = true;
+    try {
+      if (!CODE()) throw new Error('code');
+      note.className = 'note'; note.innerHTML = 'Starting the microphone…';
+      await startMic(CODE());
+      note.innerHTML = `<b>${esc(nm('A'))}</b>, say: “Hi, I’m ${esc(nm('A'))}.”`; await hearPlayer('A');
+      note.innerHTML = `Got it. <b>${esc(nm('B'))}</b>, say: “Hi, I’m ${esc(nm('B'))}.”`; await hearPlayer('B');
+    } catch (e) {
+      note.className = 'note err'; const m = String(e && e.message);
+      note.textContent = m === 'code' || m === 'code' ? 'Enter your class code to use the microphone.' : /token|401|code/.test(m) ? 'That class code did not work. Check it, or play with the keyboard.' : 'The microphone could not start here. Allow it in the browser, or play with the keyboard.';
+      stopMic(); $('sgo').disabled = false; return;
+    }
+    $('sgo').disabled = false;
+  }
+  begin(inputMode);
+};
+function begin(mode) {
+  talk.mode = mode; if (mode === 'demo') { talk.names.A = 'Minji'; talk.names.B = 'Junho'; talk.demo = Q.get('demo') || 'oops'; }
+  document.body.dataset.input = mode === 'demo' ? 'demo' : mode;
+  directorConfig({ code: mode === 'demo' ? '' : CODE() });
+  if (!soundOn && !RECORD) $('sound').click();
+  titleDrift?.(); vis('title', false); vis('setup', false); run();
+}
+
 // =================== start ===================
+window.__say = say; window.__state = () => ({ stage: document.body.dataset.stage, decision: G.decision && G.decision.id, min: G.min, wrong: G.wrong, done: !!window.__done, turns: talk.turns.length });
 (async () => {
   await document.fonts.ready;
   start();
   // debug: ?shot=name renders one camera shot with no script
-  if (Q.get('shot')) { const n = Q.get('shot'); show(n.startsWith('ride') ? ride : station); setShot(SHOT[n]); setStage('station');
+  if (Q.get('shot')) { const n = Q.get('shot'); show(n.startsWith('ride') ? ride : n.startsWith('hs') ? heraldSc : station); setShot(SHOT[n]); setStage('station');
     kA.position.set(...(Q.get('ka') || '21.2,9.4,1.6').split(',').map(Number)); kB.position.set(kA.position.x + 0.8, kA.position.y, kA.position.z - 1.0);
-    if (Q.has('train')) { qTrain.position.x = -13.6 - (-2.0); doors(qTrain, 1, true, 0.01); }
+    if (Q.has('train')) { const t = { q: qTrain, r: rTrain, w: wTrain }[Q.get('train') || 'q'] || qTrain; t.position.x = -13.6 - (-2.0); }
     window.__done = true; return; }
-  run();
+  if (Q.has('demo')) begin('demo'); else if (Q.has('auto')) begin('keys'); else toTitle();
 })();

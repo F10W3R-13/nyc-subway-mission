@@ -16,7 +16,8 @@ mapScene.add(sun);
 const table = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), lam(0x8fcdc4)); table.rotation.x = -Math.PI / 2; table.receiveShadow = true; mapScene.add(table);
 
 const PW = 16, PH = 12, FOLDS = 4, pw = PW / FOLDS;                 // paper size in world units
-const tex = new THREE.CanvasTexture(drawMap(FOLDS)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+const mapCanvas = drawMap(FOLDS);
+const tex = new THREE.CanvasTexture(mapCanvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
 const back = lam(0xece4cf, { side: THREE.DoubleSide });
 const hinge = [];                                                   // hinge groups, rotated to fold the map
 const paper = new THREE.Group(); mapScene.add(paper);
@@ -59,7 +60,7 @@ ring.rotation.x = -Math.PI / 2; ring.position.set(tW.x, 0.04, tW.z); mapScene.ad
     start: { pos: [tW.x + 3.2, 7.4, tW.z + 6.2], look: [tW.x + 0.4, 0, tW.z + 0.4], fov: 30 },
     dive:  { pos: [tW.x + 0.06, 1.6, tW.z + 0.5], look: [tW.x, 0, tW.z], fov: 30 },
   };
-  mapScene.userData = { setFold, ring, pawns: [pawnA, pawnB], SHOT, tW, hot: [] };
+  mapScene.userData = { setFold, ring, pawns: [pawnA, pawnB], SHOT, tW, hot: [], px2w, mapCanvas, STATIONS };
   return mapScene;
 }
 export const KIDS = {
