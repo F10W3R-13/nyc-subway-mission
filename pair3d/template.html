@@ -85,22 +85,75 @@ html, body { height: 100%; overflow: hidden; background: #9fd6cf; font-family: N
 .next .coin { width: 40px; height: 40px; background: radial-gradient(circle at 50% 38%, #ffb29c, #f0694a 70%); box-shadow: 0 4px 10px rgba(0,0,0,.3); }
 .next .coin img { inset: -2px 0 0 -1px; width: 42px; height: 42px; }
 .next span { font: 600 12px/1 Fredoka, sans-serif; color: #c9cde0; }
+
+/* side panels: they say what the game is without reading the map */
+.panel { position: absolute; top: 18px; color: #fff; }
+.panel.left { left: 20px; width: 340px; display: flex; flex-direction: column; gap: 10px; }
+.panel.right { right: 20px; width: 250px; display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.mission, .talk, .steps, .stats { background: rgba(24,30,62,.86); backdrop-filter: blur(8px); border-radius: 16px; box-shadow: 0 10px 30px rgba(10,30,40,.25), 0 1px 0 rgba(255,255,255,.07) inset; }
+.mission { padding: 14px 16px 15px; }
+.kicker { display: flex; align-items: center; gap: 6px; font: 700 12px/1 Nunito, sans-serif; color: #ffcf3f; }
+.mission h1 { margin-top: 8px; font: 600 22px/1.15 Fredoka, sans-serif; }
+.mission p { margin-top: 6px; font: 600 13.5px/1.35 Nunito, sans-serif; color: #b9c0dc; }
+.talk { padding: 12px 12px 10px; }
+.talk header { display: flex; align-items: center; gap: 8px; font: 700 13px/1 Nunito, sans-serif; color: #b9c0dc; padding: 0 2px 10px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.pair { display: flex; } .pair .who { width: 20px; height: 20px; font-size: 11px; box-shadow: 0 0 0 2px #1b2142; } .pair .who + .who { margin-left: -5px; }
+.live { margin-left: auto; display: flex; align-items: center; gap: 6px; color: #7ef0b5; }
+.live i { width: 8px; height: 8px; border-radius: 50%; background: #7ef0b5; box-shadow: 0 0 0 3px rgba(126,240,181,.25); animation: blink 1.4s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+.talk ol { list-style: none; padding: 10px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.talk li { display: flex; gap: 8px; align-items: flex-start; font: 600 14px/1.35 Nunito, sans-serif; }
+.talk li .who { width: 22px; height: 22px; font-size: 11px; flex: none; margin-top: 2px; }
+.talk li div { background: rgba(255,255,255,.07); border-radius: 4px 12px 12px 12px; padding: 6px 10px 7px; }
+.talk li.b div { background: rgba(63,127,230,.18); }
+.talk li small { display: block; font: 700 11px/1 Nunito, sans-serif; color: #8e97bd; margin-bottom: 3px; }
+.talk li.ev { align-items: center; gap: 7px; color: #ffb3aa; font-size: 13px; padding: 6px 10px; border-radius: 10px; background: rgba(229,72,61,.16); }
+.stats { display: flex; justify-content: space-around; padding: 11px 10px; }
+.steps { list-style: none; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; counter-reset: s; }
+.steps li { position: relative; display: grid; grid-template-columns: 22px 1fr; column-gap: 9px; align-items: center; font: 600 14px/1.25 Nunito, sans-serif; color: #8e97bd; padding: 6px 0; }
+.steps li i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,.22); display: grid; place-items: center; }
+.steps li.done { color: #d6dcf2; } .steps li.done i { background: #7ef0b5; border-color: #7ef0b5; }
+.steps li.done i::after { content: ""; width: 5px; height: 9px; border: solid #17323a; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+.steps li.now { color: #fff; } .steps li.now i { border-color: #ff6b5e; background: rgba(229,72,61,.25); box-shadow: 0 0 0 4px rgba(229,72,61,.18); }
+.steps li small { grid-column: 2; font: 600 12px/1.2 Nunito, sans-serif; color: #ff9f95; margin-top: 2px; }
+.cue { display: block; font: 700 13px/1 Nunito, sans-serif; color: #ffcf3f; margin-bottom: 6px; }
 </style>
 </head>
 <body>
 <div id="stage"></div>
 <div class="ui">
-  <div class="hud left">
-    <div class="goal">
-      <svg width="19" height="19" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="#ffcf3f" stroke-width="2.6"/><circle cx="12" cy="12" r="4.2" fill="#ffcf3f"/></svg>
-      Get to the Empire State Building
+  <!-- left: mission + conversation (what the pair has said) -->
+  <aside class="panel left">
+    <section class="mission">
+      <div class="kicker"><svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="#ffcf3f" stroke-width="3"/><circle cx="12" cy="12" r="4" fill="#ffcf3f"/></svg>Mission</div>
+      <h1>Get to the Empire State Building</h1>
+      <p>Talk with your partner in English and plan a subway route together.</p>
+    </section>
+    <section class="talk">
+      <header><span class="pair"><b class="who a">A</b><b class="who b">B</b></span>Your conversation<span class="live"><i></i>Listening</span></header>
+      <ol>
+        <li class="a"><b class="who a">A</b><div><small>Minji</small>We need to get to the Empire State Building.</div></li>
+        <li class="b"><b class="who b">B</b><div><small>Junho</small>Let’s go to 34th Street. We can take the N train.</div></li>
+        <li class="ev"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 2.5L1.6 21h20.8z" fill="#ff6b5e"/><rect x="10.8" y="8.5" width="2.4" height="7" rx="1.2" fill="#fff"/><circle cx="12" cy="18" r="1.4" fill="#fff"/></svg>34 St is closed. The N train stops early.</li>
+        <li class="a"><b class="who a">A</b><div><small>Minji</small>Oh no… what can we do?</div></li>
+      </ol>
+    </section>
+  </aside>
+
+  <!-- right: time, score and the five steps of the mission -->
+  <aside class="panel right">
+    <div class="stats">
+      <div class="stat"><svg width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="3"/><circle cx="12" cy="12" r="9.5" fill="none" stroke="#7ef0b5" stroke-width="3" stroke-linecap="round" stroke-dasharray="54 60" transform="rotate(-90 12 12)"/></svg>4:32</div>
+      <div class="stat"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" fill="#ffcf3f"/></svg>240</div>
     </div>
-    <div class="dots"><i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i></div>
-  </div>
-  <div class="hud right">
-    <div class="stat"><svg width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/><circle cx="12" cy="12" r="9.5" fill="none" stroke="#7ef0b5" stroke-width="3" stroke-linecap="round" stroke-dasharray="54 60" transform="rotate(-90 12 12)"/></svg>4:32</div>
-    <div class="stat"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" fill="#ffcf3f" stroke="#e0a800" stroke-width="1" stroke-linejoin="round"/></svg>240</div>
-  </div>
+    <ol class="steps">
+      <li class="done"><i></i>Say where you’re going</li>
+      <li class="done"><i></i>Choose a train</li>
+      <li class="now"><i></i>Deal with the problem<small>34 St is closed</small></li>
+      <li><i></i>Find another way</li>
+      <li><i></i>Agree and go</li>
+    </ol>
+  </aside>
 
   <div class="tag" id="lbl-times">Times Sq</div>
   <div class="tag r up" id="lbl-gc">Grand Central</div>
@@ -125,13 +178,13 @@ html, body { height: 100%; overflow: hidden; background: #9fd6cf; font-family: N
     <div class="say">
       <div class="line">
         <div class="bulb"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.6.5.9 1.2.9 2V17h5.8v-.7c0-.8.3-1.5.9-2A6.5 6.5 0 0 0 12 2.5z" fill="#ffcf3f"/><rect x="9.2" y="18.4" width="5.6" height="2.2" rx="1.1" fill="#ffcf3f"/></svg></div>
-        <h2>“How about we take the<span class="blank"></span>?”</h2>
+        <div><small class="cue">Junho, try saying</small><h2>“How about we take the<span class="blank"></span>?”</h2></div>
       </div>
       <div class="alt">or <q>Why don’t we…?</q> <q>We could…</q></div>
     </div>
     <div class="next">
       <div class="coin"><img id="face-A" alt=""></div>
-      <span>Minji</span>
+      <span>Minji next</span>
     </div>
   </div>
 </div>
