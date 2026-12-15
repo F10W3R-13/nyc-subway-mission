@@ -70,7 +70,7 @@ scene.background = new THREE.Color(P.fog);
 scene.fog = new THREE.Fog(P.fog, 52, 95);
 
 const camera = new THREE.PerspectiveCamera(22, W() / H(), 1, 300);
-const target = new THREE.Vector3(0.4, 0, 2.9);
+const target = new THREE.Vector3(0.4, 0, 2.2);
 function placeCamera() {
   const dist = 52, el = THREE.MathUtils.degToRad(58), az = THREE.MathUtils.degToRad(-10);
   camera.position.set(
@@ -626,7 +626,7 @@ function placeUI() {
   put('lbl-times', T.x - 0.75, 0.3, T.z);
   put('lbl-gc', G.x + 0.75, 0.3, G.z);
   put('lbl-33', S33.x + 0.75, 0.3, S33.z);
-  put('callout', S34.x - 1.05, 0.3, S34.z);
+  put('callout', S34.x - 0.85, 0.3, S34.z);
   put('bubble', kidA.position.x - 0.1, 1.75, kidA.position.z);
   put('lbl-goal', GOAL.x, 8.0, GOAL.z);
 }
