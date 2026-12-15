@@ -11,6 +11,7 @@ import { box, mat, glow, canvasTex, font, rng, instanced, drawBullet } from './k
 import { active } from './core.js';
 import { st } from './papermap.js';
 import { MISSION, D, EMMA } from './mission.js';
+import { nextSpeaker } from './director.js';
 import { talk, say, decide, hintNow, resetTalk, startMic, stopMic, hearPlayer, micOn, micLevel, directorConfig } from './talk.js';
 import { askReport } from '../ai-client.js';
 
@@ -188,11 +189,11 @@ function addMin(n, penalty = false) {
 }
 // Emma texts: the mission, and her reactions when the plan goes wrong
 let phoneHide = 0, phonePin = false, phoneOpen = false;
-function showPhone(on) { phoneOpen = on; vis('phone', on); $('emmab').classList.toggle('on', on); }
+function showPhone(on) { phoneOpen = on; vis('phone', on); $('emmab').classList.toggle('on', on); trayPlace(); }
 function togglePhone() { if (!G.playing || !$('msgs').children.length) return; if (phoneOpen) { phoneHide = 1e9; showPhone(false); } else { showPhone(true); phoneHide = phonePin ? 1e9 : clock.t + 20; } }
 async function emmaSays(...lines) {
   showPhone(true); phoneHide = 1e9;
-  for (const t of lines) { const p = document.createElement('p'); p.textContent = t; $('msgs').appendChild(p); while ($('msgs').children.length > 3) $('msgs').firstChild.remove(); buzz(); await wait(1.5); }
+  for (const t of lines) { const p = document.createElement('p'); p.textContent = t; $('msgs').appendChild(p); while ($('msgs').children.length > 3) $('msgs').firstChild.remove(); trayPlace(); buzz(); await wait(1.5); }
   phoneHide = phonePin ? 1e9 : clock.t + 14;
 }
 onTick(() => { if (clock.t > phoneHide) { phoneHide = 1e9; showPhone(false); } });
@@ -202,16 +203,106 @@ talk.ui.caption = (who, text, final) => {
   $('pla').classList.toggle('on', who === 'A'); $('plb').classList.toggle('on', who === 'B');
   $('cap').innerHTML = (who ? `<small class="${who.toLowerCase()}">${esc(nm(who))}</small>` : '') + `<span class="${final ? '' : 'live'}">${esc(text)}</span>`;
   const k = who === 'A' ? kidA() : who === 'B' ? kidB() : null; if (k && final) gesture(k, 'talk', 1.4);
+  if (final && who) guideHeard(who, text);
 };
 talk.ui.status = s => {
+  GD.prop = s || null; if (s && s.agreed && GD.d) GD.done[GD.done.length - 1] = s.who; guideDraw();
   if (!s) { $('stat').innerHTML = G.decision ? 'One of you suggests, the other agrees. Then you go.' : ''; return; }
   $('stat').innerHTML = `<span class="tick y">✓</span><b>${esc(nm(s.who) || 'Someone')}</b> suggests ${esc(s.label)}` +
     (s.agreed ? ` <span class="tick y">✓</span><b>${esc(nm(s.other))}</b> agrees` : ` <span class="tick">✓</span>${esc(nm(s.other))}, do you agree?`);
 };
-talk.ui.hint = h => { if (!h) { vis('hintb', false); return; } $('hintw').textContent = `${nm(h.who)}, try saying`; $('hintt').textContent = `“${h.text}”`; vis('hintb', true); };
+talk.ui.hint = h => { GD.hint = h || null; guideDraw(); };
 talk.ui.mic = (s, d) => { $('mic').classList.toggle('off', s !== 'live'); if (s === 'error') showToast('Microphone problem. You can type instead.'); };
 onTick(() => { if (micOn()) $('lvl').style.width = Math.round(micLevel() * 100) + '%'; });
 function idleCaption() { $('cap').innerHTML = `<span class="idle">${talk.mode === 'keys' ? 'Type what each player says. The game moves when you agree.' : 'Talk to each other in English. The game listens.'}</span>`; $('pla').classList.remove('on'); $('plb').classList.remove('on'); }
+
+// =================== the talk guide ===================
+// "Talk about": the questions to settle at this decision, ticked as the pair covers them. Numbered pins sit on
+// the objects each question is about, "Signs here" repeats what those objects say in readable type, and on the
+// train a line strip shows where the train is. None of it names the answer.
+const GD = { d: null, done: [], hint: null, prop: null, pins: [] };
+const bullets = s => s.split(' ').map(r => `<i class="bl${/\d/.test(r) ? ' red' : ''}">${r}</i>`).join('');
+const pinRef = n => (n ? `<i class="pinref">${n}</i>` : '');
+function guideOpen(d) {
+  GD.d = d.talk ? d : null; GD.done = (d.talk || []).map(() => null); GD.hint = null; GD.prop = null; GD.now = -2; GD.pins = []; $('pins').innerHTML = '';
+  if (!GD.d) return;
+  const U = active.scene === heraldSc ? HU : active.scene === station ? SU : null;
+  if (U) d.talk.forEach((it, i) => (it.pins || []).forEach(k => {
+    const h = U.hot.find(x => x.key === k), m = U[k] || (h && (h.pin || h.mesh)); if (!m) return;
+    const el = document.createElement('i'); el.textContent = i + 1; el.className = 'off'; $('pins').appendChild(el);
+    GD.pins.push({ el, m, i, box: new THREE.Box3().setFromObject(m) });
+  }));
+  guideDraw(); trayDraw(); vis('guide', true);
+}
+function guideClose() { GD.d = null; GD.pins = []; $('pins').innerHTML = ''; vis('guide', false); vis('tray', false); }
+function guideHeard(who, text) {
+  if (!GD.d) return;
+  GD.d.talk.forEach((it, i) => { if (!GD.done[i] && it.re && it.re.test(text)) GD.done[i] = who; });
+  guideDraw();
+}
+function guideDraw() {
+  const d = GD.d; if (!d) return;
+  const mine = talk.turns.filter(t => t.scene === d.id), last = d.talk.length - 1;
+  const pending = GD.prop && !GD.prop.agreed;
+  let now = GD.done.findIndex(x => !x); if (pending && !GD.done[last]) now = last;
+  const fresh = now !== GD.now; GD.now = now;
+  $('guiden').textContent = `${GD.done.filter(Boolean).length} of ${d.talk.length}`;
+  $('guidel').innerHTML = d.talk.map((it, i) => {
+    let say = '';
+    if (i === now) {
+      let who = pending && it.decide ? GD.prop.other : nextSpeaker(mine), list = pending && it.decide ? it.agree : it.say, text = list[mine.length % list.length];
+      if (GD.hint) { who = GD.hint.who; text = GD.hint.text; }
+      say = `<div class="say"><small class="${who.toLowerCase()}">${esc(nm(who))}, try saying</small>“${esc(text)}”</div>`;
+    }
+    return `<div class="it${GD.done[i] ? ' done' : ''}${i === now ? (fresh ? ' now in' : ' now') : ''}"><i class="pin">${GD.done[i] ? '✓' : i + 1}</i><div><b>${esc(it.t)}</b><span>${esc(it.sub)}</span></div><em class="ck">${GD.done[i] ? esc(nm(GD.done[i])) : ''}</em>${say}</div>`;
+  }).join('');
+}
+function trayDraw() {
+  const d = GD.d; if (!d) return;
+  const html = (d.signs || []).map(s => {
+    if (s.clock) return `<div class="scard"><small>${pinRef(s.n)}Countdown clock</small>${SU.rows.map(r => `<div class="row${r.late ? ' late' : ''}">${bullets(r.r)}<span>${esc(r.d)}</span><em>${r.late ? 'Delayed · ' : ''}${r.m} min</em></div>`).join('')}</div>`;
+    if (s.pa) return G.lastPA ? `<div class="scard"><small>Last announcement</small><p class="said">“${esc(G.lastPA)}”</p></div>` : '';
+    return `<div class="scard"><small>${pinRef(s.n)}${esc(s.head)}</small><div class="trk${s.routes && s.routes.length > 5 ? ' wide' : ''}"><b>${esc(s.big)}</b>${s.routes ? bullets(s.routes) : ''}</div>${s.note ? `<p>${esc(s.note)}</p>` : ''}</div>`;
+  }).join('');
+  $('trayl').innerHTML = html; vis('tray', !!html); trayPlace();
+}
+// Emma's phone and the tray share the right edge: the tray drops below the phone while a text is open
+function trayPlace() { $('tray').style.top = (phoneOpen ? 132 + $('phone').offsetHeight + 10 : 132) + 'px'; }
+// pins: the top-left corner of the object's box on screen; hidden when the object is hidden or out of view
+const _pv = new THREE.Vector3();
+const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+onTick(() => {
+  if (!GD.pins.length) return;
+  camera.updateMatrixWorld();
+  const rects = ['guide', 'tray', 'phone', 'obj'].filter(id => $(id).dataset.vis === '1').map(id => $(id).getBoundingClientRect());
+  for (const p of GD.pins) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, ok = shown(p.m) && !mapOpen; const b = p.box;
+    if (ok) for (let c = 0; c < 8; c++) {
+      _pv.set(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y, c & 4 ? b.max.z : b.min.z).project(camera);
+      if (_pv.z > 1) { ok = false; break; }
+      const sx = (_pv.x + 1) / 2 * W(), sy = (1 - _pv.y) / 2 * H();
+      x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+    }
+    if (ok && (x1 < 60 || x0 > W() - 60 || y1 < 90 || y0 > H() - 90)) ok = false;       // the object itself is out of view
+    if (ok) {                                             // a corner of the object that no panel covers: top-left, top-right, bottom-left
+      const fit = (x, y) => [clamp(x - 20, 12, W() - 42), clamp(y - 20, 62, H() - 138)];
+      const free = ([x, y]) => !rects.some(r => x + 30 > r.left && x < r.right && y + 30 > r.top && y < r.bottom);
+      [x0, y0] = [fit(x0, y0), fit(x1 + 10, y0), fit(x0, y1 + 10)].find(free) || fit(x0, y0);
+    }
+    p.el.className = ok ? (GD.done[p.i] ? 'dim' : '') : 'off';
+    if (ok) p.el.style.transform = `translate(${x0.toFixed(1)}px,${y0.toFixed(1)}px)`;
+  }
+});
+// the line strip inside the train: past stop, next stop, and the car creeping between them
+const strip = { on: false, k: 0, to: 0, rate: 0 };
+function stripShow(route) {
+  const R = route === 'Q' ? { list: RUN.list, sub: 'Express', dest: 'Coney Island' } : { list: RUN_R.list, sub: 'Local', dest: 'Bay Ridge–95 St' };
+  $('striph').innerHTML = `${bullets(route)}<b>${route} ${R.sub}</b>to ${R.dest}<span>This train</span>`;
+  $('stripl').innerHTML = R.list.map((s, i) => `<div class="st${i === 0 ? ' past' : i === 1 ? ' next' : ''}">${esc(s.name)}</div>`).join('') + `<i class="car" id="car">${route}</i>`;
+  Object.assign(strip, { on: true, k: 0.06, to: 0.8, rate: 0.07 }); document.body.classList.add('riding'); vis('strip', true);
+}
+function stripHide() { strip.on = false; document.body.classList.remove('riding'); vis('strip', false); }
+onTick(dt => { if (!strip.on) return; strip.k += (strip.to - strip.k) * Math.min(1, dt * strip.rate); const c = $('car'); if (c) c.style.left = (10 + 20 * strip.k).toFixed(2) + '%'; });
 
 // keyboard input: Enter sends the line for the current speaker, Tab switches speaker
 let kbWho = 'A';
@@ -224,18 +315,18 @@ $('kbin').addEventListener('keydown', e => {
   if (e.key === 'Escape') $('kbin').blur();
 });
 
-function announce(text, sec = 4.5) { $('pat').textContent = text; vis('pa', true); talk.muted = true; speak(text); return wait(sec).then(() => { vis('pa', false); talk.muted = false; }); }
+function announce(text, sec = 4.5) { G.lastPA = text; trayDraw(); $('pat').textContent = text; vis('pa', true); talk.muted = true; speak(text); return wait(sec).then(() => { vis('pa', false); talk.muted = false; }); }
 
 // a decision point: show the question, let them look around, wait for the talk to settle it
 async function ask(d, { until = null, look = true } = {}) {
-  G.decision = d; G.canLook = look; trip(d.step); objective(d); vis('dock', true); talk.ui.status(null); showTags(true);
+  G.decision = d; G.canLook = look; trip(d.step); objective(d); vis('dock', true); talk.ui.status(null); showTags(true); guideOpen(d);
   if (talk.mode === 'keys' && !RECORD) $('kbin').focus();
   const r = await decide(d, { until });
   G.decision = null; G.canLook = false;
   showTags(false);
   if (explore.on) { setExplore(false); await wait(1.1); }
   await wait(r.timedOut ? 0.2 : 1.1);                    // let "…agrees ✓" be read before the scene moves
-  objective(null); talk.ui.status(null); vis('hintb', false);
+  objective(null); guideClose(); talk.ui.status(null);
   if (r.choice) G.steps.push({ n: Math.min(5, d.step), who: r.proposer || 'A', text: r.quote ? r.quote.text : '' });
   return r;
 }
@@ -345,7 +436,7 @@ const turnstile = (U, lane, kid, dir = 1) => new Promise(res => {
   const r = U.rotors.reduce((b, c) => (Math.abs(c.z - lane) < Math.abs(b.z - lane) ? c : b)), base = r.turns * Math.PI * 2 / 3;
   const off = onTick(() => { const k = clamp(dir * (r.x + dir * 0.32 - kid.position.x) / 0.8); r.rotor.rotation.y = base + dir * smooth(k) * Math.PI * 2 / 3; if (k >= 1) { r.turns += dir; off(); res(); } });
 });
-function setClock(rows) { SU.rows.length = 0; SU.rows.push(...rows); SU.drawClock(0); }
+function setClock(rows) { SU.rows.length = 0; SU.rows.push(...rows); SU.drawClock(0); trayDraw(); }
 
 // =================== the trip ===================
 // a few people in the crowd walk back and forth, so the station is not frozen
@@ -356,9 +447,9 @@ async function run() {
     stroll(U.extras[11], [-12.5, MZ, -5.2], [1.2, MZ, -5.6], 1.0, id, 1.5 + k); stroll(U.extras[14], [-24, SY, 3.6], [4, SY, 3.9], 1.1, id, 2 + k); stroll(U.extras[4], [18.5, 0, -1.3], [9.5, 0, 1.2], 0.9, id, 4 + k);
   }
   setExplore(false); toggleMap(false);
-  ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'hintb', 'doors', 'title', 'setup', 'result', 'report'].forEach(k => vis(k, false));
+  ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'guide', 'tray', 'strip', 'doors', 'title', 'setup', 'result', 'report'].forEach(k => vis(k, false));
   $('wipe').style.opacity = 0; $('dip').style.opacity = 0; $('dwl').style.display = $('dwr').style.display = 'none';
-  Object.assign(G, { min: MISSION.startMin, legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: 'Q', decision: null, playing: true, t0: clock.t });
+  Object.assign(G, { min: MISSION.startMin, legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: 'Q', decision: null, playing: true, t0: clock.t, lastPA: '' }); guideClose(); stripHide();
   INK.strokes.length = 0; INK.redraw(); phonePin = false; showPhone(false); resetTalk(); $('msgs').innerHTML = ''; $('time').textContent = $('phonet').textContent = fmt(G.min); idleCaption(); setKbWho('A');
   $('na').textContent = nm('A'); $('nb').textContent = nm('B');
   // reset actors
@@ -523,7 +614,7 @@ async function run() {
 
   // ---------- 5. the ride: where do we get off? ----------
   const RD = rides[route]; rides.Q.train.visible = route === 'Q'; rides.R.train.visible = route === 'R'; rideCar = RD.car; rideCar.add(...rideKids);
-  show(ride); setShot(SHOT.rideIn); trip(5);
+  show(ride); setShot(SHOT.rideIn); trip(5); stripShow(route);
   tween(4, k => (rideState.speed = 16 * k), easeIn);
   await doorWipe(false, 0.7);
   await announce(`This is a ${route === 'Q' ? 'Coney Island–bound Q express' : 'Bay Ridge–bound R local'} train. The next stop is 34th Street–Herald Square.`, 5.5); if (!ok()) return;
@@ -534,7 +625,7 @@ async function run() {
   // arrival: the tunnel slows, the Herald Sq tiles slide in and stop
   announce('34th Street–Herald Square. Transfer is available to the B, D, F, M trains.', 5.2);
   camTo(SHOT.rideIn, 1.6);
-  hsLight.intensity = 0; herald.position.x = 70;
+  hsLight.intensity = 0; herald.position.x = 70; strip.to = 1; strip.rate = 0.55;
   await tween(5.5, k => { rideState.speed = 16 * (1 - k); herald.position.x = 70 * (1 - k) * (1 - k); hsLight.intensity = 12 * smooth(Math.min(1, k * 2)); }, k => k);
   if (!ok()) return;
   await wait(0.4); chime(); await doors(RD.train, -1, true, 1.4);
@@ -546,14 +637,14 @@ async function run() {
   if (!ok()) return;
   addMin(2);
   const off = got.choice === 'off' && got.agreed;
-  if (off) { leg(true, 'Got off at 34 St–Herald Sq', got); vis('dock', false); await wait(0.3); await doorWipe(true, 0.6); if (!ok()) return; }
+  if (off) { leg(true, 'Got off at 34 St–Herald Sq', got); vis('dock', false); await wait(0.3); await doorWipe(true, 0.6); stripHide(); if (!ok()) return; }
   else {
     // missed it: the doors close, the train goes on, and the paper map shows how far they went
     const far = route === 'Q' ? { name: '14 St–Union Sq', cost: 11, pts: [[890, st(28.5)], [990, st(22.6)]] } : { name: '28 St', cost: 6, pts: [[890, st(28.5)]] };
     leg(false, `Missed the stop and rode to ${far.name}`, got, far.cost);
     announce('Stand clear of the closing doors, please.', 2.2); chime(); await doors(RD.train, -1, false, 1.2);
     tween(3, k => { rideState.speed = 16 * k; herald.position.x = -60 * k * k; }, k => k); await wait(1.6);
-    vis('dock', false); const b = await dip(); if (!ok()) return;
+    strip.to = 1.5; strip.rate = 0.5; vis('dock', false); const b = await dip(); stripHide(); if (!ok()) return;
     show(mapScene); setStage('map'); const hp = MS.px2w(810, st(34)); setShot({ pos: [hp.x + 1.5, 9.5, hp.z + 8.5], look: [hp.x + 0.6, 0, hp.z + 1.2], fov: 30 });
     MS.pawns.forEach((p, i) => p.position.set(hp.x + (i ? 0.55 : 0), 0.03, hp.z + 0.5));
     await b(); emmaSays(EMMA.missed);
@@ -656,8 +747,8 @@ $('full').onclick = async () => {
 const CODE = () => ($('inCode').value || Q.get('code') || '').trim();
 let titleDrift = null;
 function toTitle() {
-  newRun(); stopMic(); G.playing = false;
-  ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'hintb', 'doors', 'setup', 'result', 'report', 'top'].forEach(k => vis(k, false));
+  newRun(); stopMic(); G.playing = false; guideClose(); stripHide();
+  ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'guide', 'tray', 'strip', 'doors', 'setup', 'result', 'report', 'top'].forEach(k => vis(k, false));
   $('dip').style.opacity = 0; $('wipe').style.opacity = 0;
   show(mapScene); setStage('title'); MS.setFold(0, 0); const tp = MS.tW; setShot({ pos: [tp.x + 6.2, 4.2, tp.z + 7.2], look: [tp.x - 2.6, 0.2, tp.z - 0.6], fov: 30 });
   MS.pawns.forEach((p, i) => p.position.set(tp.x + (i ? 0.85 : 0.25), 0.03, tp.z - 0.7)); [...MS.pawns, MS.ring].forEach(o => (o.visible = true)); MS.pawns.forEach(p => p.scale.setScalar(1.9)); MS.ring.scale.setScalar(1);

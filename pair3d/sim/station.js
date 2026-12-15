@@ -248,21 +248,21 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
   clk.add(box(3.2, 1.14, 0.16, M.black, 0, 0, 0));
   for (const s of [-1, 1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.0), new THREE.MeshBasicMaterial({ map: clockTex, toneMapped: false })); f.position.z = s * 0.085; if (s < 0) f.rotation.y = Math.PI; clk.add(f); }
   clk.add(box(0.04, 0.6, 0.04, M.black, -1.3, 0.85, 0), box(0.04, 0.6, 0.04, M.black, 1.3, 0.85, 0));
-  hot.push({ mesh: clk, label: '<b>Countdown clock</b> · minutes until each train', shot: { pos: [-17.2, 2.7, 4.4], look: [-17.2, 3.1, 0] } });
+  hot.push({ key: 'clock', pin: clk.children[0], mesh: clk, label: '<b>Countdown clock</b> · minutes until each train', shot: { pos: [-17.2, 2.7, 4.4], look: [-17.2, 3.1, 0] } });
 
   // overhead signs on the downtown island, facing the riders (+z)
   const dn = sign(1500, 190, (x, w, h) => signRow(x, ['Downtown & Brooklyn', { gap: 30 }, ...routes.map(b => ({ b }))], 40, 104, 74));
   dn.position.set(-10.0 + 15, 3.45, 0.0); add(dn);
-  hot.push({ mesh: dn, label: 'Sign · <b>Downtown &amp; Brooklyn</b> ' + routes.join(' '), shot: { pos: [5, 2.8, 5.2], look: [5, 3.3, 0] } });
+  hot.push({ key: 'dn', mesh: dn, label: 'Sign · <b>Downtown &amp; Brooklyn</b> ' + routes.join(' '), shot: { pos: [5, 2.8, 5.2], look: [5, 3.3, 0] } });
   const ex = sign(1100, 220, (x, w, h) => { signRow(x, [{ arrow: 'up' }, { b: 'N' }, { b: 'Q' }, 'Express'], 34, 84, 70); font(x, 54, '600'); x.fillStyle = '#d8d8d8'; x.fillText('Next stop ' + expressNext, 40, 172); });
   ex.position.set(-12.6, 3.3, -1.25); add(ex);
-  hot.push({ mesh: ex, label: 'Sign · <b>N Q Express</b> · next stop ' + expressNext, shot: { pos: [-12.6, 2.4, 3.6], look: [-12.6, 3.2, -1.2] } });
+  hot.push({ key: 'ex', mesh: ex, label: 'Sign · <b>N Q Express</b> · next stop ' + expressNext, shot: { pos: [-12.6, 2.4, 3.6], look: [-12.6, 3.2, -1.2] } });
   const lc = sign(1100, 220, (x, w, h) => { signRow(x, [{ arrow: 'down' }, { b: 'R' }, { b: 'W' }, 'Local'], 34, 84, 70); font(x, 54, '600'); x.fillStyle = '#d8d8d8'; x.fillText('Every stop · ' + localStops, 40, 172, 1030); });
   lc.position.set(-8.2, 3.3, 1.25); add(lc);   // next to the Express sign, so both sides can be compared from one spot
-  hot.push({ mesh: lc, label: 'Sign · <b>R W Local</b> · every stop · ' + localStops, shot: { pos: [-8.2, 2.4, 5.0], look: [-8.2, 3.2, 1.2] } });
+  hot.push({ key: 'lc', mesh: lc, label: 'Sign · <b>R W Local</b> · every stop · ' + localStops, shot: { pos: [-8.2, 2.4, 5.0], look: [-8.2, 3.2, 1.2] } });
   const up = sign(1400, 190, (x, w, h) => signRow(x, ['Uptown & Queens', { gap: 30 }, ...routes.map(b => ({ b }))], 40, 104, 74));
   up.position.set(-1, 3.45, -10.45); add(up);
-  hot.push({ mesh: up, label: 'Sign · <b>Uptown &amp; Queens</b> ' + routes.join(' '), shot: { pos: [-1, 2.8, -4.4], look: [-1, 3.2, -10.4] } });
+  hot.push({ key: 'up', mesh: up, label: 'Sign · <b>Uptown &amp; Queens</b> ' + routes.join(' '), shot: { pos: [-1, 2.8, -4.4], look: [-1, 3.2, -10.4] } });
   // the same sign again further down the uptown island, where riders come off the stairs
   const up2 = sign(1400, 190, (x, w, h) => signRow(x, ['Uptown & Queens', { gap: 30 }, ...routes.map(b => ({ b }))], 40, 104, 74));
   up2.position.set(-15.2, 3.45, -9.7); add(up2);   // in front of the column row
@@ -336,9 +336,9 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
   const sIn = sign(1000, 200, (x, w, h) => { signRow(x, ['To all trains', { gap: 12 }, { arrow: 'left' }], 30, 104, 64); }, { scale: 1 / 330 });
   sIn.rotation.y = Math.PI / 2; sIn.position.set(L.gates + 3.6, L.mezz + 3.0, -2.2); add(sIn);
   for (const s of [sDown, sUp, sIn]) add(box(0.03, L.mezzCeil - s.position.y - 0.24, 0.03, M.black, s.position.x, (L.mezzCeil + s.position.y + 0.24) / 2, s.position.z));
-  hot.push({ mesh: sDown, label: 'Sign · <b>Downtown &amp; Brooklyn</b> ' + routes.join(' '), shot: { pos: [6, L.mezz + 2.2, 0.0], look: [-1.2, L.mezz + 2.9, 0] } });
-  hot.push({ mesh: sUp, label: 'Sign · <b>Uptown &amp; Queens</b> ' + routes.join(' '), shot: { pos: [6, L.mezz + 2.2, -9.2], look: [-1.2, L.mezz + 2.9, -9.2] } });
-  hot.push({ mesh: gates, label: '<b>Turnstiles</b> · tap a card or phone on the OMNY reader', shot: { pos: [7.5, L.mezz + 2.0, 2.2], look: [L.gates, L.mezz + 0.9, -0.2] } });
+  hot.push({ key: 'sDown', mesh: sDown, label: 'Sign · <b>Downtown &amp; Brooklyn</b> ' + routes.join(' '), shot: { pos: [6, L.mezz + 2.2, 0.0], look: [-1.2, L.mezz + 2.9, 0] } });
+  hot.push({ key: 'sUp', mesh: sUp, label: 'Sign · <b>Uptown &amp; Queens</b> ' + routes.join(' '), shot: { pos: [6, L.mezz + 2.2, -9.2], look: [-1.2, L.mezz + 2.9, -9.2] } });
+  hot.push({ key: 'gates', pin: (gates.children[2] || gates.children[0]).userData.reader, mesh: gates, label: '<b>Turnstiles</b> · tap a card or phone on the OMNY reader', shot: { pos: [7.5, L.mezz + 2.0, 2.2], look: [L.gates, L.mezz + 0.9, -0.2] } });
 
   // =====================================================================
   // street level: sidewalk, the entrance with its green globes, the road, the buildings
@@ -390,8 +390,8 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
   pyl.add(box(0.9, 3.0, 0.26, M.black, 0, 1.5, 0, { r: 0.04 }));
   const pt = canvasTex(256, 860, (x, w, h) => { x.fillStyle = '#111'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(0, 16, w, 8); x.beginPath(); x.fillStyle = '#4dff8f'; x.arc(w / 2, 100, 44, 0, 7); x.fill(); font(x, 40); x.fillStyle = '#fff'; x.textAlign = 'center'; const [na, nb] = name.split('–'); x.fillText(na, w / 2, 210); x.fillText(nb || '', w / 2, 256); routes.forEach((b, i) => drawBullet(x, w / 2, 340 + i * 92, 38, b)); x.textAlign = 'center'; font(x, 28, '600'); x.fillStyle = '#bbb'; x.fillText('Entrance', w / 2, 760); });
   const ptm = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 2.7), new THREE.MeshBasicMaterial({ map: pt, toneMapped: false, color: 0xdddddd })); ptm.position.set(0, 1.5, 0.135); pyl.add(ptm);
-  hot.push({ mesh: ent, label: '<b>Subway entrance</b> · green globes mean it is open all the time', shot: { pos: [st.top + 4.5, SY + 2.6, st.z + 5.5], look: [st.top - 1, SY + 1.4, st.z] } });
-  hot.push({ mesh: pyl, label: 'Sign · <b>' + name + '</b> · ' + routes.join(' '), shot: { pos: [st.top + 1.3, SY + 1.9, st.z + 2.4], look: [st.top + 1.3, SY + 1.6, st.z - 2.3] } });
+  hot.push({ key: 'ent', mesh: ent, label: '<b>Subway entrance</b> · green globes mean it is open all the time', shot: { pos: [st.top + 4.5, SY + 2.6, st.z + 5.5], look: [st.top - 1, SY + 1.4, st.z] } });
+  hot.push({ key: 'pyl', mesh: pyl, label: 'Sign · <b>' + name + '</b> · ' + routes.join(' '), shot: { pos: [st.top + 1.3, SY + 1.9, st.z + 2.4], look: [st.top + 1.3, SY + 1.6, st.z - 2.3] } });
   // a second entrance for the 1 2 3, further west
   const e2 = new THREE.Group(); e2.position.set(-17, SY, -1.4); add(e2);
   const rails2 = []; for (let x = -3; x <= 3; x += 0.16) for (const z of [-1.1, 1.1]) rails2.push({ p: [x, 0.55, z] });
@@ -403,7 +403,7 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
   for (const z of [-1.1, 1.1]) { const gl = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 14), glow(0x4dff8f, 1.2)); gl.position.set(3, 2.3, z); e2.add(gl); const post = cyl(0.07, 0.09, 2.1, M.green, 12); post.position.set(3, 1.05, z); e2.add(post); }
   const s2 = sign(700, 200, (x, w, h) => { font(x, 58); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(other.label, 30, 70); signRow(x, other.routes.map(b => ({ b })), 30, 150, 64); }, { scale: 1 / 190 });
   s2.position.set(0, 2.35, 1.18); e2.add(s2); for (const dx of [-1.6, 1.6]) e2.add(cyl(0.05, 0.05, 2.4, M.green, 10).translateX(dx).translateY(1.2).translateZ(1.14));
-  hot.push({ mesh: e2, label: 'Sign · <b>' + other.label + '</b> · ' + other.routes.join(' '), shot: { pos: [-17, SY + 2.4, 5.2], look: [-17, SY + 1.2, -1] } });
+  hot.push({ key: 'e2', pin: s2, mesh: e2, label: 'Sign · <b>' + other.label + '</b> · ' + other.routes.join(' '), shot: { pos: [-17, SY + 2.4, 5.2], look: [-17, SY + 1.2, -1] } });
   // street furniture: lamp posts, a hydrant, a hot dog cart, a few trees in pits
   for (const lx of [-22, -6, 8, 22]) { const p = cyl(0.06, 0.08, 4.2, M.black, 10); p.position.set(lx, SY + 2.1, sw0 + 0.6); add(p); const arm = box(1.0, 0.06, 0.06, M.black, lx, SY + 4.15, sw0 + 0.15); arm.rotation.y = Math.PI / 2; add(arm); add(box(0.4, 0.12, 0.25, glow(0xfff2cf, 1.0), lx, SY + 4.08, sw0 - 0.3)); }
   const hyd = new THREE.Group(); hyd.position.set(-9, SY, sw0 + 0.6); add(hyd); hyd.add(cyl(0.15, 0.18, 0.6, mat(0xd8382f, { roughness: 0.5 }), 12).translateY(0.3), cyl(0.17, 0.17, 0.08, mat(0xd8382f), 12).translateY(0.6));
@@ -429,13 +429,13 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
     const sgn = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 0.03), [0, 0, 0, 0, 1, 1].map(k => k ? new THREE.MeshBasicMaterial({ map: tx, toneMapped: false, color: 0xdddddd }) : mat(0x0f6b3a)));
     sgn.position.set(0, 3.3 + i * 0.32, 0); sgn.rotation.y = i ? Math.PI / 2 : 0; pole.add(sgn);
   });
-  hot.push({ mesh: pole, label: '<b>Street signs</b> · ' + streets.join(' & '), shot: { pos: [L.x1 - 1.2 - 2.5, SY + 3.2, sw0 + 4.5], look: [L.x1 - 1.2, SY + 3.4, sw0 + 0.5] } });
+  hot.push({ key: 'pole', mesh: pole, label: '<b>Street signs</b> · ' + streets.join(' & '), shot: { pos: [L.x1 - 1.2 - 2.5, SY + 3.2, sw0 + 4.5], look: [L.x1 - 1.2, SY + 3.4, sw0 + 0.5] } });
   // exit signs over the downtown island (used at the arrival station)
-  if (exits) exits.forEach(e => {
+  if (exits) exits.forEach((e, ei) => {
     const sg = sign(1300, 220, (x, w, h) => { signRow(x, ['Exit', { gap: 8 }, { arrow: e.arrow || 'up' }, { gap: 8 }, e.text], 34, 86, 66); font(x, 40, '600'); x.fillStyle = '#d8d8d8'; x.fillText(e.sub, 40, 170); });
     sg.position.set(e.x, 3.35, e.z ?? 1.0); add(sg); sg.children.forEach(c => (c.castShadow = false));
     for (const dx of [-1.9, 1.9]) add(box(0.03, L.platCeil - 3.35 - 0.44, 0.03, M.black, e.x + dx, (L.platCeil + 3.35 + 0.44) / 2, e.z ?? 1.0));
-    hot.push({ mesh: sg, label: `Sign · <b>Exit: ${e.text}</b>`, shot: { pos: [e.x, 2.5, 5.0], look: [e.x, 3.3, 1.0] } });
+    hot.push({ key: 'exit' + ei, mesh: sg, label: `Sign · <b>Exit: ${e.text}</b>`, shot: { pos: [e.x, 2.5, 5.0], look: [e.x, 3.3, 1.0] } });
   });
 
   // =====================================================================
@@ -454,6 +454,6 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
   [[11, -4.2, -1.6], [6, -12, 2.6], [-6, -6, 1.2], [13.5, 2.6, -2.4]].forEach(([x, z, ry], i) => { const p = person({ jacket: coats[(i + 3) % coats.length], hair: 0x2a221e, height: 1 + pr() * 0.1 }); p.position.set(x, L.mezz, z); p.rotation.y = ry; add(p); extras.push(p); });
   [[-3, 2.4, 1.8], [-24, -1.0, 0.8], [-8, 3.2, -1.2], [9.5, -3.6, 1.6]].forEach(([x, z, ry], i) => { const p = person({ jacket: coats[(i + 5) % coats.length], hair: 0x2a221e, height: 1 + pr() * 0.1, hat: i === 2 ? 0x3d6fd1 : null }); p.position.set(x, SY, z); p.rotation.y = ry; add(p); extras.push(p); });
 
-  S.userData = { hot, drawClock, rows, rotors, gates, gateZ, globes, cab, extras, lights, M, agent, pole, e2 };
+  S.userData = { hot, entSign, drawClock, rows, rotors, gates, gateZ, globes, cab, extras, lights, M, agent, pole, e2 };
   return S;
 }

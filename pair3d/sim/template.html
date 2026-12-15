@@ -68,12 +68,48 @@ body[data-input="keys"] .kb { display: flex; }
 .mic { position: absolute; right: 16px; top: 12px; display: none; align-items: center; gap: 6px; font: 800 11px/1 Nunito, sans-serif; color: var(--mute); text-transform: uppercase; letter-spacing: .5px; }
 body[data-input="mic"] .mic { display: flex; } .mic i { width: 8px; height: 8px; border-radius: 50%; background: #ff5a4d; } .mic.off i { background: #666; }
 .mic u { display: block; width: 46px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; } .mic u s { display: block; height: 100%; width: 0; background: var(--ok); }
-.hintb { position: absolute; left: 50%; transform: translateX(-50%); bottom: 150px; display: flex; align-items: baseline; gap: 10px; padding: 10px 16px; border-radius: 14px; white-space: nowrap; }
-body[data-input="keys"] .hintb { bottom: 196px; }
-.hintb small { font: 800 12px/1 Nunito, sans-serif; color: var(--gold); } .hintb b { font: 600 19px/1.2 Fredoka, sans-serif; }
+/* ---------- talk guide: what to talk about, numbered pins on the scene, what the signs say ---------- */
+.gh { display: flex; justify-content: space-between; align-items: baseline; font: 800 11.5px/1 Nunito, sans-serif; color: var(--gold); letter-spacing: .8px; text-transform: uppercase; }
+.gh span { font: 700 11.5px/1 Nunito, sans-serif; color: var(--mute); letter-spacing: 0; text-transform: none; }
+.list { position: absolute; left: 20px; top: 70px; width: 340px; padding: 13px 12px 10px; border-radius: 16px; }
+.list .gh { padding: 0 4px; }
+.it { display: grid; grid-template-columns: 24px 1fr auto; gap: 2px 10px; align-items: start; padding: 9px 8px; border-radius: 11px; margin-top: 5px; transition: background .25s, color .25s; }
+.it b { font: 600 16px/1.25 Fredoka, sans-serif; display: block; } .it span { font: 600 12.5px/1.35 Nunito, sans-serif; color: #a9b3d6; display: block; margin-top: 2px; }
+.it .ck { font: 800 11.5px/24px Nunito, sans-serif; font-style: normal; color: var(--ok); white-space: nowrap; visibility: hidden; } .it.done .ck { visibility: visible; }
+.it.done b { color: #bfe9d3; } .it.done span { display: none; }
+.it.now { background: #fff; color: var(--navy); } .it.now.in { animation: pop .3s ease-out; } .it.now span { color: #4a557f; }
+.it .say { grid-column: 2 / 4; margin-top: 7px; background: #eef1fb; border-radius: 9px; padding: 8px 10px; font: 600 15.5px/1.3 Fredoka, sans-serif; color: var(--navy); }
+.it .say small { display: block; font: 800 10.5px/1 Nunito, sans-serif; color: #7a6200; letter-spacing: .5px; text-transform: uppercase; margin-bottom: 5px; }
+.it .say small.a { color: #c2472b; } .it .say small.b { color: #2a5fc0; }
+.pin, .pins i, .pinref { display: grid; place-items: center; border-radius: 50%; background: var(--gold); color: #2b2100; font-style: normal; font-family: Nunito, sans-serif; font-weight: 800; }
+.pin { width: 24px; height: 24px; font-size: 13px; line-height: 1; } .it.done .pin { background: rgba(126,240,181,.22); color: var(--ok); }
+.pins { position: absolute; inset: 0; overflow: hidden; }
+.pins i { position: absolute; left: 0; top: 0; width: 30px; height: 30px; font-size: 16px; line-height: 1; box-shadow: 0 0 0 4px rgba(255,207,63,.32), 0 5px 14px rgba(0,0,0,.45); transition: opacity .25s, background .25s; }
+.pins i.dim { background: #cfd5ea; box-shadow: 0 0 0 3px rgba(255,255,255,.2); opacity: .75; } .pins i.off { opacity: 0; }
+.tray { position: absolute; right: 20px; top: 132px; width: 300px; padding: 13px 12px 12px; border-radius: 16px; transition: top .3s ease-out; }
+.tray .gh { padding: 0 2px; }
+.scard { background: #0b0d14; border-radius: 10px; padding: 9px 11px 10px; margin-top: 8px; }
+.scard small { display: flex; align-items: center; font: 800 10.5px/1 Nunito, sans-serif; color: var(--mute); letter-spacing: .6px; text-transform: uppercase; margin-bottom: 8px; }
+.pinref { display: inline-grid; width: 17px; height: 17px; font-size: 10.5px; line-height: 1; margin-right: 6px; letter-spacing: 0; }
+.scard .trk { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font: 700 16px/1.15 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #fff; } .scard .trk b { margin-right: 4px; } .scard .trk.wide b { flex-basis: 100%; margin-bottom: 2px; }
+.scard p { font: 600 12.5px/1.35 Nunito, sans-serif; color: #c9cfe6; margin-top: 6px; } .scard p.said { font: 700 13.5px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #ffcf8a; margin-top: 0; }
+.scard .row { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; font: 700 14.5px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; padding: 3px 0; color: #fff; } .scard .row em { font-style: normal; } .scard .row.late em { color: #ffb347; }
+.bl { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fccc0a; color: #111; font: 700 13px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; font-style: normal; flex: none; } .bl.red { background: #ee352e; color: #fff; }
+.strip { position: absolute; left: 50%; transform: translateX(-50%); top: 112px; width: 720px; padding: 12px 20px 12px; border-radius: 14px; }
+.strip .hd { display: flex; align-items: center; gap: 9px; font: 700 15px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; } .strip .hd span { color: var(--mute); font: 700 12px/1 Nunito, sans-serif; margin-left: auto; }
+.strip .line { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 16px; }
+.strip .line::before { content: ""; position: absolute; left: 10%; right: 10%; top: 5px; height: 7px; border-radius: 4px; background: #fccc0a; }
+.st { position: relative; text-align: center; font: 700 12.5px/1.2 Nunito, sans-serif; color: #c9cfe6; }
+.st::before { content: ""; display: block; width: 11px; height: 11px; margin: 0 auto 8px; border-radius: 50%; background: #fff; border: 3px solid #111; position: relative; }
+.st.past { color: var(--mute); } .st.past::before { background: #7b819c; }
+.st.next { color: #fff; } .st.next::before { box-shadow: 0 0 0 4px rgba(255,207,63,.5); } .st.next::after { content: "next stop"; display: block; margin-top: 3px; font: 800 10px/1 Nunito, sans-serif; color: var(--gold); letter-spacing: .5px; text-transform: uppercase; }
+.strip .car { position: absolute; top: -5px; left: 10%; translate: -50% 0; width: 46px; height: 27px; border-radius: 7px; background: #dfe3ea; border: 2px solid #111; display: grid; place-items: center; font: 800 13px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; font-style: normal; color: #111; }
+.strip .car::after { content: "▶"; position: absolute; right: -14px; font-size: 9px; color: var(--gold); }
+body.riding .pa { top: 228px; } body.riding .doors, body.riding #toast { top: 292px; }
+@media (max-height: 800px) { .it:not(.now) span { display: none; } .scard p:not(.said) { display: none; } .list { top: 64px; } }
 
 /* announcements, toasts, look-around hint */
-.pa { position: absolute; left: 50%; transform: translateX(-50%); top: 112px; max-width: 860px; display: flex; gap: 14px; align-items: center; padding: 12px 18px; border-radius: 14px; background: rgba(8,9,12,.92); }
+.pa { position: absolute; left: 50%; transform: translateX(-50%); top: 112px; max-width: min(860px, calc(100vw - 770px)); display: flex; gap: 14px; align-items: center; padding: 12px 18px; border-radius: 14px; background: rgba(8,9,12,.92); }
 .pa .spk { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #ffb347; color: #111; font: 800 15px/1 Nunito, sans-serif; flex: none; }
 .pa p { font: 700 18px/1.35 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #ffcf8a; }
 .hint { position: absolute; left: 20px; bottom: 22px; padding: 9px 13px; border-radius: 12px; font: 700 12.5px/1.5 Nunito, sans-serif; color: #dfe5ff; }
@@ -150,6 +186,7 @@ body[data-input="keys"] .hintb { bottom: 196px; }
 <body data-stage="title" data-input="keys">
 <div id="stage"></div>
 <div class="ui">
+  <div class="pins" id="pins"></div>
   <div class="top" id="top" data-vis="0">
     <div class="trip glass" id="trip"><span>Map</span><i></i><span>Entrance</span><i></i><span>Gate</span><i></i><span>Platform</span><i></i><span>Train</span><i></i><span>Exit</span></div>
     <div class="obj glass" id="obj" data-vis="0"><small id="objn">Talk and decide together</small><b id="objt"></b></div>
@@ -165,12 +202,14 @@ body[data-input="keys"] .hintb { bottom: 196px; }
     </div>
   </div>
   <div class="phone" id="phone" data-vis="0" data-rise="14"><header><i></i>Emma<small id="phonet">2:40 PM</small></header><div class="msgs" id="msgs"></div></div>
+  <div class="list glass" id="guide" data-vis="0"><div class="gh">Talk about<span id="guiden"></span></div><div id="guidel"></div></div>
+  <div class="tray glass" id="tray" data-vis="0"><div class="gh">Signs here<span>what is written around you</span></div><div id="trayl"></div></div>
+  <div class="strip glass" id="strip" data-vis="0"><div class="hd" id="striph"></div><div class="line" id="stripl"></div></div>
   <div class="pa" id="pa" data-vis="0"><div class="spk">♪</div><p id="pat"></p></div>
   <div class="doors" id="doors" data-vis="0">DOORS CLOSING IN <span id="doorsn">8</span></div>
   <div class="hint glass" id="hint" data-vis="0">Drag to move · right-drag to turn · scroll to zoom<br>Click a sign to read it · <b>L</b> to go back</div>
   <div class="badge" id="badge" data-vis="0"></div>
   <div id="toast" class="glass"></div>
-  <div class="hintb glass" id="hintb" data-vis="0"><small id="hintw">Try saying</small><b id="hintt"></b></div>
   <div class="dock" id="dock" data-vis="0">
     <div class="mic" id="mic"><i></i>Listening<u><s id="lvl"></s></u></div>
     <div class="pl"><div class="a" id="pla"><i></i><span id="na">Minji</span></div><div class="b" id="plb"><i></i><span id="nb">Junho</span></div></div>

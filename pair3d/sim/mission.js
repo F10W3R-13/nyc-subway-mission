@@ -175,3 +175,96 @@ export const EMMA = {
   lost: 'I don\'t see you! I\'m at 34th & 5th. Which exit did you take?',
   missed: 'You missed the stop?! Come back one stop — I\'ll wait.',
 };
+
+// The talk guide: what the pair should talk about at each decision, in order. It never says the answer;
+// it says which question to ask next and where on the screen the answer can be read.
+//   talk:  { t: the topic, sub: where to look, re: a turn that matches has covered it, pins: scene objects it points at,
+//            say: sentence starters for whoever speaks next }. The last item is always "decide together".
+//   signs: readable copies of what is written in the scene ("Signs here"). n ties a card to a talk item.
+const decide = sub => ({ t: 'Decide together', sub, decide: true, say: ['How about ___?', 'I think we should ___, because …'], agree: ['Sounds good. Let\'s ___.', 'I agree. Let\'s go.'] });
+const GUIDE = {
+  map: {
+    talk: [
+      { t: 'Where is Emma?', sub: 'Read her text. Find the street and the avenue on the map.', re: /emma|\b(5|five|fifth|5th)\b|\b34|thirty|avenue|corner|where is/i, say: ['Where is ___ Street on the map?', 'Emma is at ___ and ___.'] },
+      { t: 'Which stations are near her?', sub: 'More than one station is on that street.', re: /station|herald|penn|hudson|bryant|near|close|far/i, say: ['Which station is near ___ Avenue?', 'Is ___ closer than ___?'] },
+      decide('Say the name of the station you choose.'),
+    ],
+  },
+  entrance: {
+    talk: [
+      { t: 'What do the two entrance signs say?', sub: 'There is one here and one down the block.', pins: ['entSign', 'e2'], re: /sign|says?|letters?|entrance|\bn\b.*\bq\b|\b1\b.*\b2\b|one two/i, say: ['What does that sign say?', 'This sign says ___.'] },
+      { t: 'Which lines go to your station?', sub: 'Open the map (M) and check.', re: /lines?|map|herald|go(es)? to|stops? at|need/i, say: ['Which lines stop at ___?', 'The map says ___.'] },
+      decide('Say which entrance you will use.'),
+    ],
+    signs: [{ n: 1, head: 'Entrance here', big: 'Times Sq–42 St', routes: 'N Q R W' }, { n: 1, head: 'Entrance down the block', big: '7 Av', routes: '1 2 3' }],
+  },
+  entranceBack: {
+    talk: [
+      { t: 'What does this sign say?', sub: 'Is it the line you need?', pins: ['e2'], re: /sign|says?|\b1\b|\b2\b|\b3\b|one|line|need|wrong/i, say: ['This sign says ___. We need ___.'] },
+      decide('Say where you will go.'),
+    ],
+    signs: [{ n: 1, head: 'This entrance', big: '7 Av', routes: '1 2 3' }],
+  },
+  pay: {
+    talk: [
+      { t: 'How do you pay here?', sub: 'Look at the reader on the turnstile.', pins: ['gates'], re: /pay|ticket|tap|card|phone|how much|omny|dollar|need a/i, say: ['Do we need a ___?', 'Can we ___ a phone here?'] },
+      decide('Say how you will pay.'),
+    ],
+    signs: [{ n: 1, head: 'On the turnstile', big: 'TAP HERE', note: 'OMNY reader · phone or contactless card · $3 a ride' }],
+  },
+  stairs: {
+    talk: [
+      { t: 'What do the two signs say?', sub: 'Each stairway goes to a different platform.', pins: ['sDown', 'sUp'], re: /signs?|says?|up\s?town|down\s?town|brooklyn|queens|stairs/i, say: ['What does that sign say?', 'I see two signs. ___ and ___.'] },
+      { t: 'Which way is 34th Street from here?', sub: 'You are at 42nd Street now.', re: /\b34|thirty|\b42|forty|numbers?|which way|go(es)? (up|down)|north|south|from here/i, say: ['We are at ___ Street now, so …', 'Is 34th Street ___ or ___ from here?'] },
+      decide('Say which stairs you will take.'),
+    ],
+    signs: [{ n: 1, head: 'Stairs on the left', big: 'Downtown & Brooklyn', routes: 'N Q R W' }, { n: 1, head: 'Stairs on the right', big: 'Uptown & Queens', routes: 'N Q R W' }],
+  },
+  wrongPlatform: {
+    talk: [
+      { t: 'What does the platform sign say?', sub: 'Listen to the announcement, too.', pins: ['up'], re: /sign|says?|said|up\s?town|queens|astoria|\b49|next stop|announce/i, say: ['This sign says ___. Is that right?', 'The next stop is ___.'] },
+      decide('Say what you will do.'),
+    ],
+    signs: [{ n: 1, head: 'Platform sign', big: 'Uptown & Queens', routes: 'N Q R W' }, { pa: true }],
+  },
+  train: {
+    talk: [
+      { t: 'When does each train come?', sub: 'Read the countdown clock.', pins: ['clock'], re: /minutes?|\bmin\b|clock|when|how long|comes? in|first|soon|wait/i, say: ['The clock says the ___ comes in ___ minutes.', 'When does the ___ come?'] },
+      { t: 'Where does each train stop?', sub: 'Look at the two track signs.', pins: ['ex', 'lc'], re: /stops?|express|local|\b34|next/i, say: ['Does the ___ stop at 34th Street?', 'What is the difference between express and ___?'] },
+      decide('Say which train you will take.'),
+    ],
+    signs: [{ n: 1, clock: true }, { n: 2, head: 'Track sign', big: 'Express', routes: 'N Q', note: 'Next stop 34 St–Herald Sq' }, { n: 2, head: 'Track sign', big: 'Local', routes: 'R W', note: 'All stops · 34 St · 28 St · 23 St' }],
+  },
+  delay: {
+    talk: [
+      { t: 'What changed?', sub: 'Read the countdown clock again.', pins: ['clock'], re: /delay|late|\b12\b|twelve|minutes?|clock|how long|oh no|problem/i, say: ['Oh no! The ___ is delayed.', 'How long is the ___ now?'] },
+      { t: 'Is there another train to 34th Street?', sub: 'Look at the other track sign.', pins: ['lc'], re: /other|another|also|too\b|local|\br\b|stops?|instead/i, say: ['Does the ___ also stop at 34th Street?', 'What about the ___ train?'] },
+      decide('Wait, or change trains? Say it.'),
+    ],
+    signs: [{ n: 1, clock: true }, { n: 2, head: 'Track sign', big: 'Local', routes: 'R W', note: 'All stops · 34 St · 28 St · 23 St' }, { pa: true }],
+  },
+  getOff: {
+    talk: [
+      { t: 'What did the announcement say?', sub: 'It names the next stop.', re: /announce|say|said|hear|heard|next stop/i, say: ['What did the announcement ___?', 'I heard ___.'] },
+      { t: 'Is that your stop?', sub: 'Look at the line map over the doors.', re: /our stop|\b34|herald|how many|stops?|station|where/i, say: ['Is the next stop ___?', 'How many stops is it?'] },
+      decide('Get off, or stay on? Say it before the doors close.'),
+    ],
+    signs: [{ pa: true }],
+  },
+  exit: {
+    talk: [
+      { t: 'What do the two exit signs say?', sub: 'Each one names a street corner.', pins: ['exit0', 'exit1'], re: /exits?|signs?|says?|broadway|\b32|two/i, say: ['What do the exit signs ___?', 'One says ___ and the other says ___.'] },
+      { t: 'Where is Emma waiting?', sub: 'Open her text again (E).', re: /emma|she|\b(5|five|fifth|5th)\b|corner|waiting|which street/i, say: ['Which street is Emma ___?', 'Emma said the corner of ___ and ___.'] },
+      decide('Say which exit you will take.'),
+    ],
+    signs: [{ n: 1, head: 'Exit sign', big: '34 St & Broadway', note: 'North end of the platform' }, { n: 1, head: 'Exit sign', big: '32 St & 6 Av', note: 'South end of the platform' }],
+  },
+  lost: {
+    talk: [
+      { t: 'Where are you now?', sub: 'Read the street signs on the corner.', pins: ['pole'], re: /\b32|(6|six|sixth|6th)|we are|where|corner|street sign/i, say: ['We are on ___ Street. Emma is on ___ Street.'] },
+      decide('Say where you will walk.'),
+    ],
+    signs: [{ n: 1, head: 'Street signs here', big: 'W 32 St & 6 Av' }],
+  },
+};
+for (const k of Object.keys(GUIDE)) Object.assign(D[k], GUIDE[k]);
