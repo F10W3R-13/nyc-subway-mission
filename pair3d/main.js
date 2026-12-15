@@ -71,8 +71,17 @@ scene.fog = new THREE.Fog(P.fog, 52, 95);
 
 const camera = new THREE.PerspectiveCamera(22, W() / H(), 1, 300);
 const target = new THREE.Vector3(0.4, 0, 2.2);
+// camera per screen: menus look across the island, play looks down on the map, result is close on the goal
+const SHOTS = {
+  title:  { t: [-3.4, 0, -2.6], dist: 60, el: 34, az: -32, fov: 22, focus: 0.5, band: 0.16, blur: 3.0 },
+  menu:   { t: [-4.6, 0, -2.2], dist: 60, el: 36, az: -26, fov: 22, focus: 0.5, band: 0.14, blur: 3.4 },
+  play:   { t: [0.4, 0, 2.2], dist: 52, el: 58, az: -10, fov: 22, focus: 0.47, band: 0.22, blur: 2.6 },
+  result: { t: [2.6, 2.4, 5.2], dist: 30, el: 24, az: -22, fov: 24, focus: 0.5, band: 0.12, blur: 3.6 },
+};
+let shot = SHOTS.play, orbit = 0;
 function placeCamera() {
-  const dist = 52, el = THREE.MathUtils.degToRad(58), az = THREE.MathUtils.degToRad(-10);
+  target.set(...shot.t); camera.fov = shot.fov; camera.updateProjectionMatrix();
+  const dist = shot.dist, el = THREE.MathUtils.degToRad(shot.el), az = THREE.MathUtils.degToRad(shot.az + orbit);
   camera.position.set(
     target.x + dist * Math.cos(el) * Math.sin(az),
     target.y + dist * Math.sin(el),
@@ -407,12 +416,17 @@ const T = ST.times, G = ST.gc, S33 = ST.s33, S34 = ST.s34;
 ribbon(T.x, T.z, G.x, G.z, 0x77787c, 0.06, 0.56);
 ribbon(G.x, G.z, S33.x, S33.z, 0x00933c, 0.06, 0.56);
 ribbon(T.x, T.z, T.x, 1.7, 0xfccc0a, 0.06, 0.56);
-ribbon(T.x, 1.7, T.x, S34.z, 0xa79d8c, 0.06, 0.5); // closed stretch: greyed
+flush(false);
+// the last stretch of the N line exists twice: open (yellow) and closed (greyed, red dashes)
+ribbon(T.x, 1.7, T.x, S34.z, 0xfccc0a, 0.06, 0.56);
+const nOpen = flush(false);
+ribbon(T.x, 1.7, T.x, S34.z, 0xa79d8c, 0.06, 0.5);
 for (let z = 1.95; z < S34.z - 0.6; z += 0.42) add(box(0.16, 0.03, 0.24, T.x, 0.13, z, 0xe5483d)); // red dashes
+const closureObjs = [flush(false)];
 // walking dots from both stations to the goal
 for (let x = -5.3; x <= -1.2; x += 0.34) { const g = new THREE.CylinderGeometry(0.055, 0.055, 0.02, 10); g.translate(x, 0.075, 5); add(tint(g, 0xffffff)); }
 for (let x = 1.2; x <= 5.3; x += 0.34) { const g = new THREE.CylinderGeometry(0.055, 0.055, 0.02, 10); g.translate(x, 0.075, 5); add(tint(g, 0xffffff)); }
-flush(false);
+const goalObjs = [flush(false)];
 
 // ---------- stations: raised white pucks ----------
 const pulses = [];
@@ -420,16 +434,18 @@ for (const k in ST) {
   const s = ST[k];
   const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.64, 0.2, 40), lambert(P.navy));
   rim.position.set(s.x, 0.16, s.z); rim.castShadow = true; rim.receiveShadow = true; scene.add(rim);
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 40), lambert(s.closed ? 0xe5483d : 0xfbf7ef));
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 40), lambert(0xfbf7ef));
   top.position.set(s.x, 0.27, s.z); top.receiveShadow = true; scene.add(top);
   if (s.closed) {
+    const red = new THREE.Mesh(new THREE.CylinderGeometry(0.505, 0.505, 0.07, 40), lambert(0xe5483d));
+    red.position.set(s.x, 0.275, s.z); scene.add(red); closureObjs.push(red);
     for (const r of [Math.PI / 4, -Math.PI / 4]) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.05, 0.13), lambert(0xffffff));
-      bar.position.set(s.x, 0.31, s.z); bar.rotation.y = r; scene.add(bar);
+      bar.position.set(s.x, 0.31, s.z); bar.rotation.y = r; scene.add(bar); closureObjs.push(bar);
     }
     for (let i = 0; i < 2; i++) {
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.8, 48), new THREE.MeshBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.6, depthWrite: false }));
-      ring.rotation.x = -Math.PI / 2; ring.position.set(s.x, 0.09, s.z); scene.add(ring); pulses.push({ m: ring, o: i * 0.5 });
+      ring.rotation.x = -Math.PI / 2; ring.position.set(s.x, 0.09, s.z); scene.add(ring); pulses.push({ m: ring, o: i * 0.5 }); closureObjs.push(ring);
     }
   }
 }
@@ -442,13 +458,13 @@ for (const k in ST) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.04), lambert(i % 2 ? 0x22252e : 0xffc21a));
     b.position.set(-0.325 + i * 0.13, 0.27, 0.03); b.castShadow = true; g.add(b);
   }
-  scene.add(g);
+  scene.add(g); closureObjs.push(g);
   for (const [dx, dz] of [[-0.75, -0.55], [0.7, -0.75], [-0.6, 0.75]]) {
     const c = new THREE.Group(); c.position.set(T.x + dx, 0.06, S34.z + dz);
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 10), lambert(0xff7a26)); cone.position.y = 0.11; cone.castShadow = true; c.add(cone);
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.055, 0.035, 10), lambert(0xffffff)); band.position.y = 0.12; c.add(band);
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.16), lambert(0xff7a26)); base.position.y = 0.01; c.add(base);
-    scene.add(c);
+    scene.add(c); closureObjs.push(c);
   }
 }
 
@@ -465,6 +481,7 @@ const goalRing = new THREE.Mesh(new THREE.RingGeometry(1.08, 1.18, 64), new THRE
 goalRing.rotation.x = -Math.PI / 2; goalRing.position.set(GOAL.x, 0.1, GOAL.z); scene.add(goalRing);
 const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffe08a, toneMapped: false }));
 beacon.position.set(GOAL.x, 5.47 * 1.4, GOAL.z); scene.add(beacon);
+goalObjs.push(goalGlow, goalRing, beacon);
 
 // ---------- toy trains with big MTA bullets ----------
 function bulletTex(letter, color, ink) {
@@ -643,12 +660,51 @@ function portrait(spec, el) {
   r.render(s, cam); el.src = r.domElement.toDataURL(); r.dispose();
 }
 
+// ---------- screens ----------
+const SCREENS = ['title', 'settings', 'players', 'voice', 'missions', 'briefing', 'play', 'result'];
+const shotFor = n => ({ title: 'title', settings: 'title', players: 'menu', voice: 'menu', missions: 'menu', briefing: 'play', play: 'play', result: 'result' })[n];
+let screenName = 'play';
+function setScreen(n) {
+  if (!SCREENS.includes(n)) n = 'title';
+  screenName = n; document.body.dataset.screen = n;
+  shot = SHOTS[shotFor(n)]; orbit = 0; placeCamera();
+  tsH.uniforms.focus.value = tsV.uniforms.focus.value = shot.focus;
+  tsH.uniforms.band.value = tsV.uniforms.band.value = shot.band;
+  tsH.uniforms.amount.value = tsV.uniforms.amount.value = shot.blur;
+  const inMission = ['play', 'result'].includes(n);
+  closureObjs.forEach(o => (o.visible = n === 'play'));
+  nOpen.visible = n !== 'play';
+  goalObjs.forEach(o => (o.visible = ['briefing', 'play', 'result'].includes(n)));
+  if (n === 'result') {
+    kidA.position.set(GOAL.x - 1.55, 0.06, GOAL.z + 0.95); kidA.rotation.y = 0.5;
+    kidB.position.set(GOAL.x - 1.05, 0.06, GOAL.z + 1.05); kidB.rotation.y = -0.2;
+  } else {
+    kidA.position.set(T.x - 0.24, 0.3, T.z + 0.02); kidA.rotation.y = 0.5;
+    kidB.position.set(T.x + 0.24, 0.3, T.z + 0.1); kidB.rotation.y = -0.4;
+  }
+  placeUI();
+  if (STILL) composer.render();
+}
+addEventListener('hashchange', () => setScreen(location.hash.slice(1)));
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { e.preventDefault(); location.hash = b.dataset.go; } });
+
+// mission card pictures, rendered from the same island
+function thumb(el, t, pos) {
+  const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  r.setSize(480, 300); r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.06; r.shadowMap.enabled = true;
+  const cam = new THREE.PerspectiveCamera(30, 480 / 300, 0.5, 200); cam.position.set(...pos); cam.lookAt(...t);
+  const keep = [...closureObjs, ...goalObjs].map(o => o.visible); [...closureObjs, ...goalObjs].forEach(o => (o.visible = false));
+  r.render(scene, cam); el.src = r.domElement.toDataURL('image/jpeg', 0.88); r.dispose();
+  [...closureObjs, ...goalObjs].forEach((o, i) => (o.visible = keep[i]));
+}
+
 // ---------- loop ----------
 const clock = new THREE.Clock();
 function tick() {
   const t = clock.getElapsedTime(), dt = Math.min(clock.getDelta(), 0.05);
   for (const p of pulses) { const k = ((t * 0.6 + p.o) % 1); p.m.scale.setScalar(1 + k * 0.9); p.m.material.opacity = 0.65 * (1 - k); }
   goalGlow.material.opacity = 0.8 + Math.sin(t * 2) * 0.2;
+  if (shot === SHOTS.title || shot === SHOTS.menu) { orbit = Math.sin(t * 0.06) * 8; placeCamera(); }
   kidA.position.y = 0.3 + Math.abs(Math.sin(t * 3)) * 0.02;
   for (const c of cars) {
     const step = c.speed * c.dir * 0.016;
@@ -669,6 +725,14 @@ function tick() {
   train(sixline, G.x, 1.6, 'z');          // 6 train on Park Ave
   portrait(KIDS.B, document.getElementById('face-B'));
   portrait(KIDS.A, document.getElementById('face-A'));
-  placeUI();
+  const th = id => document.getElementById(id);
+  if (th('m-esb')) {
+    thumb(th('m-esb'), [0, 2.2, 5.7], [5.5, 6.5, 16]);
+    thumb(th('m-gc'), [6.6, 1.2, -3.8], [11, 5.5, 3.5]);
+    thumb(th('m-ts'), [-6, 1.0, -3.6], [-1.5, 4.5, 3.2]);
+  }
+  for (const id of ['face-B2', 'face-B3', 'face-B4']) if (th(id)) th(id).src = th('face-B').src;
+  for (const id of ['face-A2', 'face-A3', 'face-A4']) if (th(id)) th(id).src = th('face-A').src;
+  setScreen(location.hash.slice(1) || 'title');
   if (STILL) { composer.render(); window.__ready = true; } else tick();
 })();

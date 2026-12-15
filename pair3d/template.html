@@ -117,11 +117,118 @@ html, body { height: 100%; overflow: hidden; background: #9fd6cf; font-family: N
 .steps li.now { color: #fff; } .steps li.now i { border-color: #ff6b5e; background: rgba(229,72,61,.25); box-shadow: 0 0 0 4px rgba(229,72,61,.18); }
 .steps li small { grid-column: 2; font: 600 12px/1.2 Nunito, sans-serif; color: #ff9f95; margin-top: 2px; }
 .cue { display: block; font: 700 13px/1 Nunito, sans-serif; color: #ffcf3f; margin-bottom: 6px; }
+
+/* screens */
+.scr { display: none; }
+body[data-screen="title"] .scr[data-s~="title"], body[data-screen="settings"] .scr[data-s~="settings"],
+body[data-screen="players"] .scr[data-s~="players"], body[data-screen="voice"] .scr[data-s~="voice"],
+body[data-screen="missions"] .scr[data-s~="missions"], body[data-screen="briefing"] .scr[data-s~="briefing"],
+body[data-screen="play"] .scr[data-s~="play"], body[data-screen="result"] .scr[data-s~="result"] { display: block; }
+body[data-screen="players"] .c-players, body[data-screen="voice"] .c-voice, body[data-screen="missions"] .c-missions { color: #fff; }
+body[data-screen="players"] .c-players::before, body[data-screen="voice"] .c-voice::before, body[data-screen="missions"] .c-missions::before { background: #ffcf3f; border-color: #ffcf3f; }
+body[data-screen="voice"] .c-players::before, body[data-screen="missions"] .c-players::before, body[data-screen="missions"] .c-voice::before { background: #7ef0b5; border-color: #7ef0b5; }
+.scrim { position: fixed; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(16,24,52,.72) 0%, rgba(16,24,52,.45) 34%, rgba(16,24,52,0) 60%); }
+a { color: inherit; text-decoration: none; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 24px; border-radius: 14px; font: 600 17px/1 Fredoka, sans-serif; color: #fff;
+  background: rgba(255,255,255,.1); box-shadow: 0 1px 0 rgba(255,255,255,.1) inset; cursor: pointer; transition: transform .15s, background .15s; }
+.btn:hover { background: rgba(255,255,255,.16); transform: translateY(-1px); }
+.btn.primary { background: #ffcf3f; color: #2b2100; box-shadow: 0 3px 0 #c99a12, 0 10px 24px rgba(255,190,40,.3); }
+.btn.primary:hover { background: #ffd95e; }
+.btn.ghost { background: transparent; color: #b9c0dc; }
+.btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+.title { position: fixed; left: 7vw; top: 50%; transform: translateY(-54%); color: #fff; }
+.bullets { display: flex; gap: 8px; }
+.bullets b { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: var(--k, #fff);
+  font: 700 44px/1 Nunito, sans-serif; box-shadow: 0 4px 0 rgba(0,0,0,.18), 0 12px 24px rgba(10,20,40,.3); }
+.bullets b:nth-child(even) { transform: translateY(6px); }
+.logo h1 { font: 700 96px/1 Fredoka, sans-serif; letter-spacing: -1px; margin: 14px 0 0 4px; text-shadow: 0 4px 0 rgba(10,20,50,.25), 0 16px 40px rgba(10,20,50,.35); }
+.logo p { margin: 12px 0 0 6px; font: 600 19px/1.4 Nunito, sans-serif; color: #dfe6f5; max-width: 420px; }
+.menu { display: flex; flex-direction: column; gap: 10px; margin-top: 40px; width: 260px; }
+.menu .btn { min-height: 54px; font-size: 20px; }
+.mic-ok { margin-top: 22px; display: flex; align-items: center; gap: 8px; font: 700 14px/1 Nunito, sans-serif; color: #b9f5d6; }
+.mic-ok i, .noise i { width: 8px; height: 8px; border-radius: 50%; background: #7ef0b5; box-shadow: 0 0 0 4px rgba(126,240,181,.2); }
+
+.modal-wrap { position: fixed; inset: 0; background: rgba(12,18,40,.45); }
+.modal { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 480px; }
+.modal, .pane { background: rgba(24,30,62,.94); backdrop-filter: blur(10px); color: #fff; border-radius: 22px; padding: 24px 26px; box-shadow: 0 30px 80px rgba(5,10,30,.5), 0 1px 0 rgba(255,255,255,.08) inset; }
+.modal header, .pane header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.modal h2, .card h2 { font: 600 28px/1.1 Fredoka, sans-serif; }
+.x { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 24px; color: #b9c0dc; background: rgba(255,255,255,.07); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.07); font: 600 15px/1 Nunito, sans-serif; }
+.row:last-child { border: 0; }
+.row label { color: #d6dcf2; }
+.field { min-width: 210px; height: 42px; padding: 0 14px; border-radius: 11px; background: rgba(255,255,255,.08); box-shadow: 0 0 0 1px rgba(255,255,255,.1) inset; display: flex; align-items: center; justify-content: space-between; font: 600 16px/1 Nunito, sans-serif; color: #fff; }
+.meter { width: 210px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; } .meter i { display: block; height: 100%; background: linear-gradient(90deg,#7ef0b5,#ffcf3f); border-radius: 4px; }
+.seg { display: flex; padding: 3px; border-radius: 11px; background: rgba(255,255,255,.08); } .seg b { padding: 9px 13px; border-radius: 8px; font: 700 14px/1 Nunito, sans-serif; color: #b9c0dc; } .seg b.on { background: #fff; color: #1b2142; }
+.toggle { width: 46px; height: 26px; border-radius: 13px; background: rgba(255,255,255,.15); position: relative; } .toggle i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
+.toggle.on { background: #7ef0b5; } .toggle.on i { left: 23px; }
+.slider { width: 210px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); position: relative; } .slider i { display: block; height: 100%; border-radius: 3px; background: #ffcf3f; } .slider b { position: absolute; top: -7px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+
+.flow { position: fixed; left: 6vw; top: 50%; transform: translateY(-50%); width: 600px; }
+.crumbs { list-style: none; padding: 0; display: flex; gap: 22px; margin: 0 0 16px 6px; font: 700 14px/1 Nunito, sans-serif; color: #9aa3c6; }
+.crumbs li { display: flex; align-items: center; gap: 8px; }
+.crumbs li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #9aa3c6; }
+.pane .sub { margin: 8px 0 14px; font: 600 15px/1.45 Nunito, sans-serif; color: #b9c0dc; }
+.pane footer { display: flex; justify-content: space-between; margin-top: 20px; }
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+.pl { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 14px 16px; border-radius: 16px; background: rgba(255,255,255,.05); }
+.pl.a { box-shadow: 0 0 0 2px rgba(240,105,74,.5) inset; } .pl.b { box-shadow: 0 0 0 2px rgba(63,127,230,.55) inset; }
+.pl .who { position: absolute; top: 12px; left: 12px; }
+.pl .field { min-width: 0; width: 100%; justify-content: center; }
+.coin.a { background: radial-gradient(circle at 50% 38%, #ffb29c, #f0694a 70%); box-shadow: 0 0 0 3px rgba(240,105,74,.35), 0 5px 12px rgba(0,0,0,.35); }
+.pl .coin, .vc .coin { width: 84px; height: 84px; } .pl .coin img, .vc .coin img { inset: -4px 0 0 -2px; width: 88px; height: 88px; }
+.vc { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 14px; border-radius: 16px; background: rgba(255,255,255,.05); font: 600 18px/1 Fredoka, sans-serif; }
+.vc.rec { box-shadow: 0 0 0 2px rgba(63,127,230,.7) inset, 0 0 30px rgba(63,127,230,.25); background: rgba(63,127,230,.1); }
+.state { font: 700 13px/1 Nunito, sans-serif; padding: 6px 10px; border-radius: 999px; display: flex; align-items: center; gap: 6px; }
+.state.ok { background: rgba(126,240,181,.16); color: #7ef0b5; } .state.rec { background: rgba(63,127,230,.25); color: #bcd4ff; }
+.state.rec i { width: 7px; height: 7px; border-radius: 50%; background: #ff6b5e; animation: blink 1s infinite; }
+.vc q { font: 600 15px/1.35 Nunito, sans-serif; color: #fff; text-align: center; margin-top: 4px; quotes: "\201C" "\201D"; }
+.vc .meter { width: 100%; } .meter.b i { background: linear-gradient(90deg,#3f7fe6,#8fc0ff); }
+.wave { display: flex; gap: 3px; align-items: center; height: 26px; } .wave i { width: 4px; border-radius: 2px; background: #f0694a; opacity: .8; }
+.wave i:nth-child(3n) { height: 20px } .wave i:nth-child(3n+1) { height: 10px } .wave i:nth-child(3n+2) { height: 15px }
+.noise { display: flex; align-items: center; gap: 8px; margin-top: 14px; font: 700 14px/1 Nunito, sans-serif; color: #b9f5d6; }
+.missions { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.mcard { display: flex; gap: 14px; align-items: center; padding: 10px; border-radius: 16px; background: rgba(255,255,255,.05); }
+.mcard img { width: 150px; height: 94px; border-radius: 11px; object-fit: cover; flex: none; background: #2a3360; }
+.mcard b { display: block; font: 600 19px/1.1 Fredoka, sans-serif; } .mcard small { display: block; margin-top: 5px; font: 600 13px/1 Nunito, sans-serif; color: #9aa3c6; }
+.lvl { display: inline-block; margin-top: 9px; font: 700 12px/1 Nunito, sans-serif; padding: 5px 9px; border-radius: 999px; background: rgba(126,240,181,.16); color: #7ef0b5; }
+.mcard.on { box-shadow: 0 0 0 2px #ffcf3f inset, 0 10px 30px rgba(255,207,63,.12); background: rgba(255,207,63,.07); }
+.mcard.lock { opacity: .55; } .mcard.lock img { filter: grayscale(.7) brightness(.8); } .mcard.lock .lvl { background: rgba(255,255,255,.1); color: #b9c0dc; }
+
+.brief-wrap { position: fixed; inset: 0; background: rgba(12,18,40,.38); }
+.brief { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 560px; }
+.brief h2 { margin-top: 8px; }
+.how { list-style: none; padding: 0; margin: 18px 0 0; display: flex; flex-direction: column; gap: 12px; }
+.how li { display: flex; gap: 14px; align-items: flex-start; }
+.how li > b { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,207,63,.16); color: #ffcf3f; font: 700 16px/1 Fredoka, sans-serif; flex: none; }
+.how strong { display: block; font: 600 17px/1.2 Fredoka, sans-serif; } .how div { font: 600 14.5px/1.4 Nunito, sans-serif; color: #b9c0dc; }
+.phr { margin-top: 18px; padding: 14px; border-radius: 14px; background: rgba(255,255,255,.05); display: flex; flex-wrap: wrap; gap: 8px; }
+.phr small { width: 100%; font: 700 12px/1 Nunito, sans-serif; color: #9aa3c6; }
+.phr q { font: 600 14.5px/1 Nunito, sans-serif; padding: 8px 11px; border-radius: 10px; background: rgba(255,255,255,.08); quotes: "\201C" "\201D"; }
+
+.result .res { position: fixed; right: 6vw; top: 50%; transform: translateY(-50%); width: 470px; }
+.res h2 { font-size: 44px; margin-top: 8px; }
+.stars { display: flex; gap: 8px; margin-top: 12px; } .stars svg { width: 44px; height: 44px; fill: #ffcf3f; filter: drop-shadow(0 3px 0 #c99a12); } .stars svg.off { fill: rgba(255,255,255,.15); filter: none; }
+.nums { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-top: 18px; }
+.nums div { padding: 12px; border-radius: 14px; background: rgba(255,255,255,.06); } .nums b { display: block; font: 600 26px/1 Fredoka, sans-serif; font-variant-numeric: tabular-nums; } .nums small, .bal small, .used small { display: block; margin-top: 6px; font: 700 12px/1 Nunito, sans-serif; color: #9aa3c6; }
+.bal { margin-top: 18px; } .bal small, .used small { margin: 0 0 8px; }
+.bar { display: flex; height: 30px; border-radius: 10px; overflow: hidden; gap: 3px; } .bar i { display: flex; align-items: center; padding: 0 10px; font: 700 13px/1 Nunito, sans-serif; }
+.bar i.a { background: #f0694a; } .bar i.b { background: #3f7fe6; justify-content: flex-end; }
+.bal p { margin-top: 8px; font: 600 14px/1.3 Nunito, sans-serif; color: #b9f5d6; }
+.used { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 7px; } .used small { width: 100%; }
+.used span { font: 600 13.5px/1 Nunito, sans-serif; padding: 8px 10px; border-radius: 10px; }
+.used .ok { background: rgba(126,240,181,.13); color: #c9f8e0; } .used .ok::before { content: "✓ "; color: #7ef0b5; }
+.used .todo { background: rgba(255,207,63,.1); color: #ffe39a; }
+.confetti { position: fixed; inset: 0; pointer-events: none; }
+.confetti i { position: absolute; width: 9px; height: 14px; border-radius: 2px; animation: fall linear infinite; }
+@keyframes fall { from { transform: translateY(-10vh) rotate(0); } to { transform: translateY(110vh) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) { .confetti i, .bars i, .live i { animation: none; } }
 </style>
 </head>
 <body>
 <div id="stage"></div>
-<div class="ui">
+<div class="ui scr" data-s="play">
   <!-- left: mission + conversation (what the pair has said) -->
   <aside class="panel left">
     <section class="mission">
@@ -188,6 +295,110 @@ html, body { height: 100%; overflow: hidden; background: #9fd6cf; font-family: N
     </div>
   </div>
 </div>
+
+<div class="scrim scr" data-s="title settings players voice missions"></div>
+
+<!-- title -->
+<div class="scr title" data-s="title settings">
+  <div class="logo">
+    <div class="bullets"><b style="--c:#ee352e">S</b><b style="--c:#00933c">U</b><b style="--c:#0039a6">B</b><b style="--c:#ff6319">W</b><b style="--c:#fccc0a;--k:#1a1a1a">A</b><b style="--c:#b933ad">Y</b></div>
+    <h1>Mission</h1>
+    <p>Talk with your partner. Find your way around New York.</p>
+  </div>
+  <nav class="menu">
+    <a href="#players" data-go="players" class="btn primary">Start</a>
+    <a href="#settings" data-go="settings" class="btn">Settings</a>
+  </nav>
+  <div class="mic-ok"><i></i>Microphone ready</div>
+</div>
+
+<!-- settings (over the title) -->
+<div class="scr modal-wrap" data-s="settings">
+  <section class="modal">
+    <header><h2>Settings</h2><a href="#title" data-go="title" class="x" aria-label="Close">&times;</a></header>
+    <div class="row"><label>Microphone</label><div class="field select">Built-in microphone<svg width="12" height="12" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="3"/></svg></div></div>
+    <div class="row"><label>Mic level</label><div class="meter"><i style="width:62%"></i></div></div>
+    <div class="row"><label>Talk mode</label><div class="seg"><b class="on">Free talk</b><b>Push to talk</b></div></div>
+    <div class="row"><label>Try-saying hints</label><div class="toggle on"><i></i></div></div>
+    <div class="row"><label>Show what we say</label><div class="toggle on"><i></i></div></div>
+    <div class="row"><label>Sound</label><div class="slider"><i style="width:70%"></i><b style="left:70%"></b></div></div>
+    <div class="row"><label>Help language</label><div class="seg"><b>English</b><b class="on">한국어</b></div></div>
+  </section>
+</div>
+
+<!-- setup flow: players, voice, mission -->
+<div class="scr flow" data-s="players voice missions">
+  <ol class="crumbs">
+    <li class="c-players">Players</li><li class="c-voice">Voice check</li><li class="c-missions">Mission</li>
+  </ol>
+
+  <section class="pane wide scr" data-s="players">
+    <h2>Who’s playing?</h2>
+    <p class="sub">Two players share this computer. 두 사람이 한 화면을 같이 써요.</p>
+    <div class="row"><label>Class code</label><div class="field">team6</div></div>
+    <div class="duo">
+      <div class="pl a"><div class="coin a"><img id="face-A2" alt=""></div><b class="who a">A</b><div class="field">Minji</div></div>
+      <div class="pl b"><div class="coin b"><img id="face-B2" alt=""></div><b class="who b">B</b><div class="field">Junho</div></div>
+    </div>
+    <footer><a href="#title" data-go="title" class="btn ghost">Back</a><a href="#voice" data-go="voice" class="btn primary">Next</a></footer>
+  </section>
+
+  <section class="pane wide scr" data-s="voice">
+    <h2>Voice check</h2>
+    <p class="sub">The game learns who is talking. Read the line out loud, one at a time. 한 명씩 문장을 소리 내어 읽어 주세요.</p>
+    <div class="duo">
+      <div class="vc done"><div class="coin a"><img id="face-A3" alt=""></div><b>Minji</b><span class="state ok">Got it</span><div class="wave a"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="vc rec"><div class="coin b"><img id="face-B3" alt=""></div><b>Junho</b><span class="state rec"><i></i>Listening…</span>
+        <q>Hi, I’m Junho. Let’s ride the subway!</q>
+        <div class="meter b"><i style="width:68%"></i></div></div>
+    </div>
+    <div class="noise"><i></i>Room noise: quiet enough</div>
+    <footer><a href="#players" data-go="players" class="btn ghost">Back</a><a href="#missions" data-go="missions" class="btn primary">Next</a></footer>
+  </section>
+
+  <section class="pane wide scr" data-s="missions">
+    <h2>Choose a mission</h2>
+    <div class="missions">
+      <a class="mcard on" href="#briefing" data-go="briefing"><img id="m-esb" alt=""><div><b>Empire State Building</b><small>Midtown · 3 lines · 5 min</small><span class="lvl">Easy</span></div></a>
+      <div class="mcard lock"><img id="m-gc" alt=""><div><b>Grand Central rush hour</b><small>Midtown · 4 lines · 6 min</small><span class="lvl">Locked</span></div></div>
+      <div class="mcard lock"><img id="m-ts" alt=""><div><b>Times Square at night</b><small>Midtown · 5 lines · 7 min</small><span class="lvl">Locked</span></div></div>
+    </div>
+    <footer><a href="#voice" data-go="voice" class="btn ghost">Back</a><a href="#briefing" data-go="briefing" class="btn primary">Choose</a></footer>
+  </section>
+</div>
+
+<!-- briefing over the real map -->
+<div class="scr brief-wrap" data-s="briefing">
+  <section class="pane brief">
+    <div class="kicker"><svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="#ffcf3f" stroke-width="3"/><circle cx="12" cy="12" r="4" fill="#ffcf3f"/></svg>Mission</div>
+    <h2>Get to the Empire State Building</h2>
+    <ol class="how">
+      <li><b>1</b><div><strong>Talk in English</strong>Plan the route with your partner. Take turns.</div></li>
+      <li><b>2</b><div><strong>The city listens</strong>What you say moves the game. Something may go wrong.</div></li>
+      <li><b>3</b><div><strong>Agree and go</strong>When you both agree, the train leaves.</div></li>
+    </ol>
+    <div class="phr"><small>Phrases to try</small><q>Where do we need to go?</q><q>How about we take the…?</q><q>Why don’t we…?</q><q>Sounds good. Let’s go!</q></div>
+    <footer><a href="#missions" data-go="missions" class="btn ghost">Back</a><a href="#play" data-go="play" class="btn primary">We’re ready</a></footer>
+  </section>
+</div>
+
+<!-- result -->
+<div class="scr result" data-s="result">
+  <div class="confetti" id="confetti"></div>
+  <section class="pane res">
+    <div class="kicker"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M5 22V3h2v1h12l-3 5 3 5H7v8z" fill="#ffcf3f"/></svg>Mission complete</div>
+    <h2>You made it!</h2>
+    <div class="stars"><svg viewBox="0 0 24 24"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg><svg class="off" viewBox="0 0 24 24"><path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg></div>
+    <div class="nums"><div><b>3:28</b><small>Time</small></div><div><b>420</b><small>Score</small></div><div><b>14</b><small>Turns</small></div></div>
+    <div class="bal"><small>Who talked</small>
+      <div class="bar"><i class="a" style="flex:47"><span>Minji 47%</span></i><i class="b" style="flex:53"><span>Junho 53%</span></i></div>
+      <p>Nice balance. You both shared the talking.</p></div>
+    <div class="used"><small>Phrases you used</small>
+      <span class="ok">Where do we need to go?</span><span class="ok">How about we take the…?</span><span class="ok">Sounds good. Let’s go!</span><span class="todo">Try next time: “Why don’t we…?”</span></div>
+    <footer><a href="#missions" data-go="missions" class="btn ghost">Missions</a><a href="#briefing" data-go="briefing" class="btn primary">Play again</a></footer>
+  </section>
+</div>
+<script>{const c=document.getElementById('confetti'),cols=['#ffcf3f','#f0694a','#3f7fe6','#7ef0b5','#ee352e','#b933ad'];let h='';for(let i=0;i<70;i++){const d=4+((i*37)%50)/10;h+=`<i style="left:${(i*137)%100}vw;top:0;background:${cols[i%6]};animation-duration:${d}s;animation-delay:-${(i*0.73)%d}s"></i>`}c.innerHTML=h}</script>
 <script>/*JS*/</script>
 </body>
 </html>
