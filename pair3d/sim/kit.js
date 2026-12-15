@@ -1,0 +1,115 @@
+// Shared building blocks: materials, canvas textures, MTA-style signs, small geometry helpers.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { drawBullet } from './papermap.js';
+export { drawBullet };
+
+export const HELV = '"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif';
+const matCache = new Map();
+// standard material, cached by its options
+export function mat(color, o = {}) {
+  const key = color + JSON.stringify(o);
+  if (!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0, ...o }));
+  return matCache.get(key);
+}
+export const metal = (c, r = 0.35) => mat(c, { metalness: 0.85, roughness: r, envMapIntensity: 1 });
+export const glow = (c, i = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), toneMapped: false });
+
+export function canvasTex(w, h, draw, { repeat, srgb = true } = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
+  return t;
+}
+export const font = (x, s, w = 'bold', f = HELV) => (x.font = `${w} ${s}px ${f}`);
+// seeded random so every build looks the same (and recordings are repeatable)
+export function rng(seed = 1) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646; }
+
+// ---------- meshes ----------
+export function box(w, h, d, m, x = 0, y = 0, z = 0, { r = 0, cast = true, recv = true } = {}) {
+  const g = r ? new RoundedBoxGeometry(w, h, d, 2, r) : new THREE.BoxGeometry(w, h, d);
+  const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); mesh.castShadow = cast; mesh.receiveShadow = recv; return mesh;
+}
+export function cyl(rt, rb, h, m, seg = 16) { const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m); mesh.castShadow = mesh.receiveShadow = true; return mesh; }
+// many copies of one geometry as a single draw call
+export function instanced(geo, m, transforms, { cast = true, recv = true } = {}) {
+  const im = new THREE.InstancedMesh(geo, m, transforms.length), o = new THREE.Object3D();
+  transforms.forEach((t, i) => { o.position.set(...t.p); o.rotation.set(...(t.r || [0, 0, 0])); o.scale.set(...(t.s || [1, 1, 1])); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+  im.castShadow = cast; im.receiveShadow = recv; return im;
+}
+export function merged(parts, m) { const mesh = new THREE.Mesh(mergeGeometries(parts.map(p => { const g = p.geometry.clone(); p.updateMatrix(); g.applyMatrix4(p.matrix); return g; })), m); mesh.castShadow = mesh.receiveShadow = true; return mesh; }
+
+// ---------- signs ----------
+// a black MTA sign: canvas face on a thin box with a white pinstripe on top, like the real ones
+export function sign(w, h, draw, { scale = 1 / 250, depth = 0.07, frame = 0x0e0f11, stripe = true } = {}) {
+  const t = canvasTex(w, h, (x, W, H) => { x.fillStyle = '#121314'; x.fillRect(0, 0, W, H); if (stripe) { x.fillStyle = '#fff'; x.fillRect(0, 10, W, 5); } draw(x, W, H); });
+  const g = new THREE.Group();
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w * scale, h * scale), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, color: 0xe8e8e8 }));
+  face.position.z = depth / 2 + 0.002;
+  const back = box(w * scale + 0.03, h * scale + 0.03, depth, mat(frame, { roughness: 0.5 }), 0, 0, 0);
+  g.add(back, face); g.userData.size = [w * scale, h * scale]; return g;
+}
+// text + bullets laid out left to right: items are strings, or {b:'Q'} bullets, or {gap:n}
+export function signRow(x, items, x0, y, size, color = '#fff') {
+  let cx = x0; x.textBaseline = 'middle'; x.textAlign = 'left';
+  for (const it of items) {
+    if (typeof it === 'string') { font(x, size); x.fillStyle = color; x.fillText(it, cx, y); cx += x.measureText(it).width + size * 0.35; }
+    else if (it.b) { const r = size * 0.58; drawBullet(x, cx + r, y, r, it.b); x.textAlign = 'left'; x.textBaseline = 'middle'; cx += r * 2 + size * 0.18; }
+    else if (it.gap) cx += it.gap;
+    else if (it.arrow) { drawArrow(x, cx + size * 0.5, y, size * 0.9, it.arrow, color); cx += size * 1.2; }
+  }
+  return cx;
+}
+// a fat MTA-style arrow inside a white circle-less frame
+export function drawArrow(x, cx, cy, s, dir, color = '#fff') {
+  const ang = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2, downleft: Math.PI * 0.75, downright: Math.PI / 4, upleft: -Math.PI * 0.75, upright: -Math.PI / 4 }[dir] ?? 0;
+  x.save(); x.translate(cx, cy); x.rotate(ang); x.fillStyle = color; x.beginPath();
+  const a = s / 2; x.moveTo(a, 0); x.lineTo(0, -a * 0.9); x.lineTo(0, -a * 0.35); x.lineTo(-a, -a * 0.35); x.lineTo(-a, a * 0.35); x.lineTo(0, a * 0.35); x.lineTo(0, a * 0.9); x.closePath(); x.fill(); x.restore();
+}
+
+// ---------- textures ----------
+// white 3x6 subway tile with a soft grime gradient near the floor
+export function subwayTile(rep = [8, 4], { base = '#f2eee4', grout = 'rgba(110,100,85,.35)', grime = true } = {}) {
+  return canvasTex(512, 512, (x, w, h) => {
+    x.fillStyle = base; x.fillRect(0, 0, w, h);
+    const r = rng(7);
+    for (let j = 0; j < 16; j++) for (let i = 0; i < 8; i++) {
+      const off = (j % 2) * 32; const v = 236 + Math.floor(r() * 14);
+      x.fillStyle = `rgb(${v},${v - 3},${v - 10})`; x.fillRect(i * 64 + off - 64 + 2, j * 32 + 2, 60, 28); x.fillRect(i * 64 + off + 2, j * 32 + 2, 60, 28);
+      x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(i * 64 + off + 4, j * 32 + 3, 50, 3);
+    }
+    x.strokeStyle = grout; x.lineWidth = 3;
+    for (let j = 0; j <= 16; j++) { x.beginPath(); x.moveTo(0, j * 32); x.lineTo(w, j * 32); x.stroke(); }
+    for (let j = 0; j < 16; j++) for (let i = 0; i <= 8; i++) { const xx = i * 64 + (j % 2) * 32; x.beginPath(); x.moveTo(xx, j * 32); x.lineTo(xx, j * 32 + 32); x.stroke(); }
+    if (grime) { const g = x.createLinearGradient(0, h * 0.75, 0, h); g.addColorStop(0, 'rgba(90,80,60,0)'); g.addColorStop(1, 'rgba(90,80,60,.18)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }
+  }, { repeat: rep });
+}
+// speckled terrazzo / concrete floor
+export function speckle(base, rep, dots = 1800, seed = 3, cols = ['rgba(0,0,0,.08)', 'rgba(255,255,255,.12)']) {
+  return canvasTex(512, 512, (x, w, h) => {
+    x.fillStyle = base; x.fillRect(0, 0, w, h); const r = rng(seed);
+    for (let i = 0; i < dots; i++) { x.fillStyle = cols[i % cols.length]; const s = 1 + r() * 3; x.fillRect(r() * w, r() * h, s, s); }
+    for (let i = 0; i < 14; i++) { x.fillStyle = 'rgba(0,0,0,.025)'; x.beginPath(); x.arc(r() * w, r() * h, 30 + r() * 60, 0, 7); x.fill(); }
+  }, { repeat: rep });
+}
+// tactile warning strip: yellow with raised domes
+export function tactile(rep) {
+  return canvasTex(128, 128, (x, w, h) => {
+    x.fillStyle = '#f0bf16'; x.fillRect(0, 0, w, h);
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const cx = i * 32 + 16 + (j % 2) * 0, cy = j * 32 + 16; const g = x.createRadialGradient(cx - 3, cy - 3, 1, cx, cy, 10);
+      g.addColorStop(0, '#fff2a6'); g.addColorStop(0.6, '#f3c51e'); g.addColorStop(1, '#b98f08'); x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 9, 0, 7); x.fill();
+    }
+  }, { repeat: rep });
+}
+// cut face of the ground in a cutaway: dark layered earth with a few stones
+export function earth(rep = [6, 2]) {
+  return canvasTex(512, 256, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5a4a3f'); g.addColorStop(1, '#3d322c'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    const r = rng(11);
+    for (let i = 0; i < 5; i++) { x.strokeStyle = 'rgba(255,230,200,.06)'; x.lineWidth = 6; x.beginPath(); const y0 = 30 + i * 48; x.moveTo(0, y0); for (let k = 0; k <= 8; k++) x.lineTo(k * 64, y0 + Math.sin(k * 1.3 + i) * 6); x.stroke(); }
+    for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(${150 + r() * 40},${130 + r() * 30},${110 + r() * 30},.35)`; x.beginPath(); x.ellipse(r() * w, r() * h, 3 + r() * 9, 2 + r() * 6, r() * 3, 0, 7); x.fill(); }
+  }, { repeat: rep });
+}

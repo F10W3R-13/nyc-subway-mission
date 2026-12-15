@@ -1,0 +1,203 @@
+// Engine for the on-the-ground simulation.
+// Everything that moves runs on one virtual clock (clock.t, in seconds), so a run can be
+// played live or stepped frame by frame for recording (?record, driven by window.__advance).
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+
+export const Q = new URLSearchParams(location.search);
+export const RECORD = Q.has('record');
+export const STILL = Q.has('still');
+export const W = () => innerWidth, H = () => innerHeight;
+
+// ---------- renderer ----------
+export const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: RECORD || STILL, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, RECORD ? 1 : 2));
+renderer.setSize(W(), H());
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.1;
+document.getElementById('stage').appendChild(renderer.domElement);
+export const camera = new THREE.PerspectiveCamera(32, W() / H(), 0.1, 400);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+export const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+// ---------- clock and tweens ----------
+export const clock = { t: 0, dt: 0 };
+const tweens = [];
+export const ease = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+export const easeOut = k => 1 - Math.pow(1 - k, 3);
+export const easeIn = k => k * k * k;
+export const smooth = k => k * k * (3 - 2 * k);
+export const lerp = (a, b, k) => a + (b - a) * k;
+export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+// run fn(k) for `sec` seconds of clock time; resolves when done
+export function tween(sec, fn = () => {}, ez = ease) {
+  return new Promise(res => { const tw = { t0: clock.t, sec: Math.max(1e-4, sec), fn, ez, res }; tweens.push(tw); fn(ez(0)); });
+}
+export const wait = sec => tween(sec);
+let runId = 0;                       // bump to cancel a running script (Replay)
+export const newRun = () => { tweens.length = 0; return ++runId; };
+export const alive = id => id === runId;
+// per-frame callbacks (animation that is not a tween: idle bobbing, trains, lights)
+const tickers = new Set();
+export const onTick = fn => (tickers.add(fn), () => tickers.delete(fn));
+
+// ---------- camera rig ----------
+// a shot is { pos:[x,y,z], look:[x,y,z], fov, explore?: { minDist, maxDist, minPolar, maxPolar, box:[[x0,y0,z0],[x1,y1,z1]] } }
+export const cam = { pos: new THREE.Vector3(0, 10, 30), look: new THREE.Vector3(), fov: 32, roll: 0, shake: 0 };
+export function setShot(s) { cam.pos.set(...s.pos); cam.look.set(...s.look); cam.fov = s.fov ?? cam.fov; cam.shot = s; }
+// fly to a shot; `arc` lifts the path in the middle, so long moves read as a swoop instead of a slide
+export function camTo(s, sec = 1.4, ez = ease, arc = 0) {
+  const p0 = cam.pos.clone(), l0 = cam.look.clone(), f0 = cam.fov, p1 = new THREE.Vector3(...s.pos), l1 = new THREE.Vector3(...s.look), f1 = s.fov ?? f0;
+  cam.shot = s;
+  return tween(sec, k => { cam.pos.lerpVectors(p0, p1, k); cam.pos.y += Math.sin(Math.PI * k) * arc; cam.look.lerpVectors(l0, l1, k); cam.fov = lerp(f0, f1, k); }, ez);
+}
+// keep the camera on a moving target with the shot's offset (used to follow walkers and trains)
+export function follow(getTarget, offset, lookOffset = [0, 0, 0], stiff = 4) {
+  const tgt = new THREE.Vector3();
+  const off = new THREE.Vector3(...offset), lo = new THREE.Vector3(...lookOffset);
+  return onTick(dt => {
+    if (explore.on) return;
+    getTarget(tgt);
+    const k = 1 - Math.exp(-stiff * dt);
+    cam.pos.lerp(tgt.clone().add(off), k); cam.look.lerp(tgt.clone().add(lo), k);
+  });
+}
+function applyCam() {
+  camera.position.copy(cam.pos);
+  if (cam.shake) camera.position.add(new THREE.Vector3(Math.sin(clock.t * 37) * cam.shake, Math.sin(clock.t * 53) * cam.shake * 0.6, 0));
+  if (Math.abs(camera.fov - cam.fov) > 1e-3) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
+  camera.lookAt(cam.look);
+  if (cam.roll) camera.rotateZ(cam.roll);
+  camera.updateMatrixWorld();
+}
+
+// ---------- explore mode: drag to orbit, wheel to zoom, right-drag to pan, click hotspots ----------
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enabled = false; controls.enableDamping = true; controls.dampingFactor = 0.08; controls.screenSpacePanning = true;
+controls.rotateSpeed = 0.55; controls.zoomSpeed = 0.8;
+export const explore = { on: false, hotspots: [], onChange: null };
+let saved = null;
+export function setExplore(on) {
+  if (on === explore.on) return;
+  explore.on = on;
+  document.body.classList.toggle('exploring', on);
+  if (on) {
+    const e = cam.shot?.explore || {};
+    saved = { pos: cam.pos.clone(), look: cam.look.clone(), fov: cam.fov };
+    controls.target.copy(cam.look); applyCam();
+    controls.minDistance = e.minDist ?? 2; controls.maxDistance = e.maxDist ?? 40;
+    controls.minPolarAngle = e.minPolar ?? 0.15; controls.maxPolarAngle = e.maxPolar ?? 1.62;
+    controls.minAzimuthAngle = e.minAz ?? -Infinity; controls.maxAzimuthAngle = e.maxAz ?? Infinity;
+    controls.camBox = e.cam ? new THREE.Box3(new THREE.Vector3(...e.cam[0]), new THREE.Vector3(...e.cam[1])) : null;
+    controls.box = e.box ? new THREE.Box3(new THREE.Vector3(...e.box[0]), new THREE.Vector3(...e.box[1])) : null;
+    controls.enabled = true; controls.update();
+  } else {
+    controls.enabled = false;
+    if (saved) { const s = saved; saved = null; return camTo({ pos: s.pos.toArray(), look: s.look.toArray(), fov: s.fov, explore: cam.shot?.explore }, 1.1); }
+  }
+  explore.onChange?.(on);
+}
+// hotspots: { mesh, shot, label } — clicking one in explore mode flies the orbit to that close-up
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', e => (downAt = [e.clientX, e.clientY]));
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!explore.on) return;
+  renderer.domElement.style.cursor = pick(e) ? 'pointer' : 'grab';
+});
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!explore.on || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  const h = pick(e); if (!h) return;
+  focusHotspot(h);
+});
+function pick(e) {
+  mouse.set(e.clientX / W() * 2 - 1, -(e.clientY / H()) * 2 + 1); ray.setFromCamera(mouse, camera);
+  const list = explore.hotspots.filter(h => h.scene === active.scene);
+  const hits = ray.intersectObjects(list.map(h => h.mesh), true);
+  if (!hits.length) return null;
+  return list.find(h => { let o = hits[0].object; while (o) { if (o === h.mesh) return true; o = o.parent; } return false; });
+}
+let focusing = null;
+export function focusHotspot(h) {
+  const p0 = camera.position.clone(), t0 = controls.target.clone(), p1 = new THREE.Vector3(...h.shot.pos), t1 = new THREE.Vector3(...h.shot.look);
+  controls.enabled = false;
+  focusing = tween(1.0, k => { camera.position.lerpVectors(p0, p1, k); controls.target.lerpVectors(t0, t1, k); camera.lookAt(controls.target); }, ease)
+    .then(() => { focusing = null; controls.enabled = explore.on; });
+  showToast(h.label);
+}
+const toastEl = document.getElementById('toast');
+let toastT = -9;
+export function showToast(text) { if (!toastEl || !text) return; toastEl.innerHTML = text; toastT = clock.t; }
+
+// ---------- overlay: elements with data-vis="1" fade in, "0" fade out (on the clock, so recordings match) ----------
+export const setStage = s => (document.body.dataset.stage = s);
+export const vis = (id, on) => { const el = typeof id === 'string' ? document.getElementById(id) : id; if (el) el.dataset.vis = on ? '1' : '0'; };
+const fades = [...document.querySelectorAll('[data-vis]')].map(el => ({ el, o: 0 }));
+function overlay(dt) {
+  for (const f of fades) {
+    const want = f.el.dataset.vis === '1' ? 1 : 0;
+    f.o += (want - f.o) * (1 - Math.exp(-dt * 9));
+    if (Math.abs(want - f.o) < 0.003) f.o = want;
+    f.el.style.opacity = f.o.toFixed(3);
+    f.el.style.visibility = f.o < 0.01 ? 'hidden' : 'visible';
+    f.el.style.translate = `0 ${((1 - f.o) * (f.el.dataset.rise ?? 10)).toFixed(1)}px`;
+  }
+  if (toastEl) { const a = clock.t - toastT, o = a < 0.25 ? a / 0.25 : a > 2.6 ? Math.max(0, 1 - (a - 2.6) / 0.4) : 1; toastEl.style.opacity = o; }
+}
+
+// ---------- scenes and rendering ----------
+export const active = { scene: new THREE.Scene() };
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W(), H(), { type: THREE.HalfFloatType, samples: 4 }));
+const rp = new RenderPass(active.scene, camera); composer.addPass(rp);
+const AO = !Q.has('noao');
+const gtao = AO ? new GTAOPass(active.scene, camera, W(), H()) : null;
+if (gtao) { gtao.blendIntensity = 0.85; gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 }); gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 }); composer.addPass(gtao); }
+export const bloom = new UnrealBloomPass(new THREE.Vector2(W(), H()), 0.3, 0.55, 0.9); composer.addPass(bloom);
+composer.addPass(new OutputPass());
+export function show(scene) { active.scene = scene; rp.scene = scene; if (gtao) gtao.scene = scene; scene.userData.onShow?.(); }
+
+function step(dt) {
+  clock.dt = dt; clock.t += dt;
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i], k = clamp((clock.t - tw.t0) / tw.sec);
+    tw.fn(tw.ez(k)); if (k >= 1) { tweens.splice(i, 1); tw.res(); }
+  }
+  for (const fn of tickers) fn(dt, clock.t);
+  if (explore.on) {
+    if (!focusing) controls.update();
+    if (controls.box) { const c = controls.target.clone().clamp(controls.box.min, controls.box.max); const d = c.sub(controls.target); controls.target.add(d); camera.position.add(d); }
+    if (controls.camBox) camera.position.clamp(controls.camBox.min, controls.camBox.max);
+    cam.pos.copy(camera.position); cam.look.copy(controls.target);
+  }
+  applyCam();
+  overlay(dt);
+}
+export function render() { composer.render(); }
+export function resize() {
+  renderer.setSize(W(), H()); composer.setSize(W(), H()); gtao?.setSize(W(), H());
+  camera.aspect = W() / H(); camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+// live loop, or stepped by the recorder
+export function start() {
+  resize();
+  if (RECORD || STILL) {
+    // the recorder calls __advance(dt) for each frame; awaiting a macrotask lets scripts react to finished tweens
+    window.__advance = async (dt = 1 / 30, n = 1) => {
+      for (let i = 0; i < n; i++) { step(dt); await new Promise(r => setTimeout(r, 0)); }
+      render(); return { t: clock.t, stage: document.body.dataset.stage };
+    };
+    window.__ready = true; return;
+  }
+  let last = performance.now();
+  const loop = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; step(dt); render(); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
