@@ -1,16 +1,18 @@
 // Director for the on-the-ground simulation: the paper map, then one continuous trip through
-// Times Sq–42 St (street → entrance → turnstiles → downtown platform), the ride, and the arrival.
+// 57 St–7 Av (street → entrance → turnstiles → downtown platform), the ride, and the arrival.
 // Pauses at each decision so the players can talk (and look around with the mouse); ?auto plays straight through.
 import * as THREE from 'three';
-import { Q, RECORD, renderer, camera, clock, tween, wait, ease, easeOut, easeIn, smooth, lerp, clamp, cam, setShot, camTo, follow, onTick, explore, setExplore, show, start, vis, setStage, showToast, newRun, alive, bloom, W, H } from './core.js';
+import { Q, RECORD, renderer, camera, clock, tween, wait, ease, easeOut, easeIn, smooth, lerp, clamp, cam, setShot, camTo, camVia, follow, onTick, explore, setExplore, show, start, vis, setStage, showToast, newRun, alive, bloom, W, H } from './core.js';
 import { buildMap, KIDS } from './mapscene.js';
 import { buildStation, L } from './station.js';
 import { train, doors, arrive, depart, doorX, CAR, stripMapTex } from './train.js';
-import { person, animate, walkPath, turnTo, gesture } from './people.js';
+import { person, animate, walkPath, turnTo, gesture, WALKING } from './people.js';
 import { box, mat, glow, canvasTex, font, rng, instanced, drawBullet } from './kit.js';
 import { active } from './core.js';
 import { st } from './papermap.js';
-import { MISSION, D, EMMA } from './mission.js';
+import { STOPS, MISSION, D, EMMA } from './mission.js';
+import { opt, onOption, setOption, drawOptions } from './options.js';
+import { PA_AUDIO } from './pa-audio.js';
 import { nextSpeaker } from './director.js';
 import { talk, say, decide, hintNow, resetTalk, startMic, stopMic, hearPlayer, micOn, micLevel, directorConfig } from './talk.js';
 import { askReport } from '../ai-client.js';
@@ -34,22 +36,40 @@ function stationScene(opts) {
   const st = buildStation(opts); sc.add(st);
   return [sc, st];
 }
-const [station, ST] = stationScene();
+const [station, ST] = stationScene({ name: '57 St–7 Av', mosaic: '57TH STREET', expressNext: 'Times Sq–42 St', localStops: '49 St · Times Sq · 34 St', streets: ['W 57 St', '7 Av'], band: 0x2f5fa8, other: { label: '50 St', routes: ['1'], note: '1 train only, not ours' } });
 const SU = ST.userData;
-const [heraldSc, HS] = stationScene({ name: '34 St–Herald Sq', mosaic: 'HERALD SQUARE', expressNext: '14 St–Union Sq', localStops: '28 St · 23 St · 14 St', seed: 44,
+const [heraldSc, HS] = stationScene({ band: 0x2d6b4f, name: '34 St–Herald Sq', mosaic: 'HERALD SQUARE', expressNext: '14 St–Union Sq', localStops: '28 St · 23 St · 14 St', seed: 44,
   other: { label: '6 Av', routes: ['B', 'D', 'F', 'M'], note: 'B D F M trains, the other line' }, streets: ['W 34 St', 'Broadway'],
   exits: [{ x: -12.2, text: '34 St & Broadway', sub: 'North end of the platform', arrow: 'up' }, { x: -21.5, text: '32 St & 6 Av', sub: 'South end of the platform', arrow: 'left' }] });
 const HU = HS.userData;
+// The wrong exit comes up on another corner, so it must look like one: its own street signs (W 32 St, 6 Av, and the
+// "Korea Way" co-name the real block carries) and the shop signs of Koreatown along the block. Shown only there.
+const lostSet = new THREE.Group(); lostSet.visible = false; heraldSc.add(lostSet);
+{
+  const SY0 = L.street, sw0 = -5.6;
+  const streetSign = (t, bg = '#0f6b3a') => { const tx = canvasTex(512, 96, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 4; x.strokeRect(6, 6, w - 12, h - 12); font(x, 56); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, w / 2, h / 2 + 2); }); return new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 0.03), [0, 0, 0, 0, 1, 1].map(k => (k ? new THREE.MeshBasicMaterial({ map: tx, toneMapped: false, color: 0xdddddd }) : mat(0x0f6b3a)))); };
+  const pole = new THREE.Group(); pole.position.set(19.6, SY0, sw0 + 0.5); lostSet.add(pole);   // right of the station pylon in the street shot, clear of Emma's phone
+  pole.add(box(0.1, 3.6, 0.1, mat(0x5a5f66, { metalness: 0.4, roughness: 0.5 }), 0, 1.8, 0));
+  [['W 32 St'], ['6 Av'], ['Korea Way', '#6b4a2a']].forEach(([t, bg], i) => { const m = streetSign(t, bg); m.position.set(i === 1 ? 0.07 : 0, 2.98 + i * 0.32, i === 1 ? 0 : 0.07); m.rotation.y = i === 1 ? Math.PI / 2 : 0; pole.add(m); });
+  HU.hot.push({ key: 'pole32', mesh: pole, label: '<b>Street signs</b> · W 32 St & 6 Av', shot: { pos: [19.6 + 1.8, SY0 + 3.0, sw0 + 4.2], look: [19.6, SY0 + 3.5, sw0 + 0.5] } });
+  // vertical shop signs on the far side of the street
+  const KF = "'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic','Nanum Gothic',sans-serif";
+  [['BBQ', '#d8382f'], ['카페', '#2f7d5b'], ['노래방', '#7a3fb0'], ['K-TOWN', '#1f5fae'], ['분식', '#e0912a'], ['HOTEL', '#30343f']].forEach(([t, c], i) => {
+    const tx = canvasTex(96, 384, (x, w, h) => { x.fillStyle = c; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 5; x.strokeRect(5, 5, w - 10, h - 10); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; const ch = [...t]; const fs = Math.min(60, 330 / ch.length); x.font = `bold ${fs}px ${KF}`; ch.forEach((k, j) => x.fillText(k, w / 2, h / 2 + (j - (ch.length - 1) / 2) * fs * 1.05)); });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 3.2), new THREE.MeshBasicMaterial({ map: tx, toneMapped: false, color: 0xe6e6e6 }));
+    m.position.set(4 + i * 4.2, SY0 + 2.9 + (i % 2) * 0.9, sw0 - 12.1 + 0.6); lostSet.add(m);
+  });
+}
 const clip = [new THREE.Plane(new THREE.Vector3(1, 0, 0), -L.x0 + 0.25), new THREE.Plane(new THREE.Vector3(-1, 0, 0), L.x1 + 0.25)];
 const clipTrain = t => t.traverse(o => { if (o.material) [].concat(o.material).forEach(m => (m.clippingPlanes = clip)); });
 
-const RUN = { list: [{ name: 'Times Sq' }, { name: '34 St' }, { name: '14 St' }, { name: 'Canal St' }, { name: 'DeKalb Av' }], next: 1 };
+const RUN = { list: [{ name: '57 St' }, { name: 'Times Sq' }, { name: '34 St' }, { name: '14 St' }, { name: 'Canal St' }], next: 1 };
 const qTrain = train({ route: 'Q', dest: 'Coney Island', sub: 'Express', cars: 5, stops: RUN });
 qTrain.position.set(-120, 0, L.trk.dtExpress); clipTrain(qTrain); station.add(qTrain);
 const nTrain = train({ route: 'N', dest: 'Astoria', sub: 'Uptown', cars: 5 });
 nTrain.rotation.y = Math.PI; nTrain.position.set(120, 0, L.trk.utExpress); clipTrain(nTrain); station.add(nTrain);
 // the downtown R local (front track) and an uptown W local (far track): the trains for the other choices
-const RUN_R = { list: [{ name: 'Times Sq' }, { name: '34 St' }, { name: '28 St' }, { name: '23 St' }, { name: '14 St' }], next: 1 };
+const RUN_R = { list: [{ name: '57 St' }, { name: '49 St' }, { name: 'Times Sq' }, { name: '34 St' }, { name: '28 St' }], next: 1 };
 const rTrain = train({ route: 'R', dest: 'Bay Ridge–95 St', sub: 'Local', cars: 5, stops: RUN_R });
 rTrain.position.set(-120, 0, L.trk.dtLocal); clipTrain(rTrain); station.add(rTrain);
 const wTrain = train({ route: 'W', dest: 'Astoria', sub: 'Uptown', cars: 5 });
@@ -66,11 +86,11 @@ for (const t of [qTrain, nTrain, rTrain, wTrain]) t.userData.cars.forEach((c, ci
   }
 });
 
-const hrTrain = train({ route: 'R', dest: 'Bay Ridge–95 St', sub: 'Local', cars: 5, stops: { list: RUN_R.list, next: 2 } });
+const hrTrain = train({ route: 'R', dest: 'Bay Ridge–95 St', sub: 'Local', cars: 5, stops: { list: RUN_R.list, next: 4 } });
 hrTrain.position.set(-13.6 + 2.0, 0, L.trk.dtLocal); hrTrain.visible = false; heraldSc.add(hrTrain);
 hrTrain.remove(hrTrain.userData.head, hrTrain.userData.head.target); hrTrain.userData.cars.forEach((c, i) => { if (i !== 2) c.traverse(o => { if (o.isPointLight) o.parent.remove(o); }); });
 // at Herald Sq: the same Q stopped with its doors open, the players, and Emma waiting on the corner
-const hTrain = train({ route: 'Q', dest: 'Coney Island', sub: 'Express', cars: 5, stops: { list: RUN.list, next: 2 } });
+const hTrain = train({ route: 'Q', dest: 'Coney Island', sub: 'Express', cars: 5, stops: { list: RUN.list, next: 3 } });
 hTrain.position.set(-13.6 - 0 + 2.0, 0, L.trk.dtExpress); clipTrain(hTrain); heraldSc.add(hTrain);
 const hA = person(KIDS.A), hB = person(KIDS.B), emma = person({ jacket: 0x8a5cd6, hair: 0x5a3a22, pony: true, pants: 0x3a3550 });
 heraldSc.add(hA, hB, emma);
@@ -146,11 +166,24 @@ const tWalls = [box(120, 4.5, 0.1, mat(0x121316), 0, 1.4, -2.75, { cast: false }
 tunnel.add(lampMesh, ribMesh, ...tWalls);
 // Herald Sq platform that slides into the windows on arrival
 const herald = new THREE.Group(); herald.position.x = 140; ride.add(herald);
-const hsTile = canvasTex(1024, 256, (x, w, h) => { x.fillStyle = '#efe9dc'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(110,100,85,.3)'; x.lineWidth = 2; for (let i = 0; i < w; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); } for (let j = 0; j < h; j += 16) { x.beginPath(); x.moveTo(0, j); x.lineTo(w, j); x.stroke(); } x.fillStyle = '#2d6b4f'; x.fillRect(0, 70, w, 90); x.fillStyle = '#c49a3c'; x.fillRect(0, 66, w, 6); x.fillRect(0, 158, w, 6); font(x, 54, 'bold', 'Georgia, serif'); x.fillStyle = '#f6eed6'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('34 · HERALD SQ · 34', w / 2, 116); }, { repeat: [6, 1] });
+const wallTex = S => canvasTex(1024, 256, (x, w, h) => {
+  x.fillStyle = S.wall; x.fillRect(0, 0, w, h); x.strokeStyle = S.brick ? 'rgba(60,20,12,.45)' : 'rgba(110,100,85,.3)'; x.lineWidth = 2;
+  for (let j = 0; j < h; j += 16) { x.beginPath(); x.moveTo(0, j); x.lineTo(w, j); x.stroke(); for (let i = (S.brick && (j / 16) % 2 ? 16 : 0); i < w; i += 32) { x.beginPath(); x.moveTo(i, j); x.lineTo(i, j + 16); x.stroke(); } }
+  x.fillStyle = S.band; x.fillRect(0, 70, w, 90); x.fillStyle = S.brick ? '#e9c9a8' : '#c49a3c'; x.fillRect(0, 66, w, 6); x.fillRect(0, 158, w, 6);
+  font(x, 54, 'bold', 'Georgia, serif'); x.fillStyle = S.ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(S.plate, w / 2, 116);
+}, { repeat: [6, 1] });
+const wallTexs = {}; for (const S of STOPS.R) wallTexs[S.key] = wallTex(S);
+const hsTile = wallTexs.s34;
 herald.add(box(100, 4.4, 0.1, mat(0xffffff, { map: hsTile, roughness: 0.4 }), 0, 1.6, -4.2, { cast: false }), box(100, 0.2, 2.6, mat(0xb4b0a8), 0, -0.1, -2.95, { cast: false }), box(100, 0.06, 0.5, mat(0xf0bf16), 0, 0.01, -1.95, { cast: false }));
 for (let x = -48; x < 50; x += 5) herald.add(box(0.26, 4.4, 0.3, mat(0x2c3a33), x, 1.9, -3.3));
+// people waiting on the platform outside the window: a few at a quiet stop, a crowd at Times Sq
+const waiters = []; { const wr = rng(9); for (let i = 0; i < 16; i++) { const p = person({ jacket: [0x6a8caf, 0x9c6b5a, 0x5b7a5e, 0xb48a4a, 0x7d6aa3, 0xc06b8a][Math.floor(wr() * 6)], hair: 0x2a221e, bag: wr() < 0.4 }); p.position.set(-14 + i * 1.9 + wr(), 0, -2.6 - wr() * 0.9); p.rotation.y = 0; herald.add(p); waiters.push(p); } }
+function windowStation(S) { herald.children[0].material.map = wallTexs[S.key]; herald.children[0].material.needsUpdate = true; waiters.forEach((p, i) => (p.visible = S.crowd ? true : i % (S.brick ? 5 : 3) === 0)); }
 const hsLight = new THREE.PointLight(0xfff0d6, 0, 30, 1.2); hsLight.position.set(0, 3, -3.5); ride.add(hsLight);
 const rideKids = [person(KIDS.A), person(KIDS.B)];
+// the players' own characters: their walks fast-forward the whole scene (camera too), so nobody waits on a stroll
+for (const k of [hA, hB, kA, kB, ...rideKids]) k.userData.kid = true;
+onTick(() => { clock.scale = WALKING.n > 0 && !G.decision ? 1.8 : 1; });
 rideKids[0].position.set(-4.7, 0, 0.52); rideKids[0].rotation.y = Math.PI / 2 - 0.45; rideKids[1].position.set(-4.3, 0, -0.52); rideKids[1].rotation.y = Math.PI / 2 + 0.45;   // side by side in the seat bay, faces to the camera
 rideCar.add(...rideKids);
 
@@ -163,8 +196,14 @@ onTick((dt, t) => {
     im.instanceMatrix.needsUpdate = true;
   }
   tWalls[0].visible = ribMesh.visible = lampMesh.visible = herald.position.x > 57;
-  rideCar.rotation.x = Math.sin(t * 1.7) * 0.006 * rideState.sway * Math.min(1, v / 8);
-  rideCar.position.y = Math.sin(t * 9) * 0.006 * Math.min(1, v / 8);
+  // the car rocks, sways and knocks over the rail joints, and the camera rides with it: more at speed, still when stopped
+  const f = Math.min(1, v / 8), sw = rideState.sway;
+  rideState.dist = (rideState.dist || 0) + v * dt; const ph = (rideState.dist % 9) / 9, knock = Math.exp(-ph * 40) + 0.6 * Math.exp(-Math.max(0, ph - 0.12) * 40) * (ph > 0.12 ? 1 : 0);
+  rideCar.rotation.x = (Math.sin(t * 1.7) * 0.008 + Math.sin(t * 4.3) * 0.002) * sw * f;
+  rideCar.rotation.z = Math.sin(t * 0.9) * 0.0025 * f;
+  rideCar.position.y = (Math.sin(t * 9) * 0.004 + knock * 0.012) * f;
+  rideCar.position.z = Math.sin(t * 1.1) * 0.012 * sw * f;
+  if (active.scene === ride && !explore.on && !opt.calm) { cam.shake = 0.006 * f + knock * 0.006 * f; cam.roll = Math.sin(t * 1.7) * 0.006 * sw * f; } else if (cam.shake || cam.roll) { cam.shake = 0; cam.roll = 0; }
 });
 
 // =================== game state ===================
@@ -178,22 +217,24 @@ const STEPS = ['Map', 'Entrance', 'Gate', 'Platform', 'Train', 'Exit'];
 function trip(n) { G.step = n; [...$('trip').querySelectorAll('span')].forEach((s, i) => (s.className = i < n - 1 ? 'done' : i === n - 1 ? 'now' : '')); }
 function objective(d) {
   if (!d) { vis('obj', false); return; }
-  $('objn').textContent = `Step ${d.step} of 6 · talk and decide together`; $('objt').textContent = d.title; vis('obj', true);
+  $('objt').textContent = d.guide || d.title; vis('obj', true);
 }
 // the game clock: every leg of the trip and every wrong turn costs minutes
 function addMin(n, penalty = false) {
   const a = G.min; G.min += n;
   if (penalty) { $('time').classList.add('bump'); wait(1.6).then(() => $('time').classList.remove('bump')); }
   if (!G.lateSent && G.min >= MISSION.dueMin - 6 && G.playing && G.step < 6) { G.lateSent = true; wait(1.2).then(() => emmaSays(EMMA.late5)); }
-  return tween(Math.min(1.4, 0.25 + n * 0.1), k => ($('time').textContent = $('phonet').textContent = fmt(a + n * k)), k => k);
+  return tween(Math.min(1.4, 0.25 + n * 0.1), k => { $('time').textContent = fmt(a + n * k); $('phonet').textContent = fmt(a + n * k).replace(/ [AP]M/, ''); }, k => k);
 }
 // Emma texts: the mission, and her reactions when the plan goes wrong
 let phoneHide = 0, phonePin = false, phoneOpen = false;
-function showPhone(on) { phoneOpen = on; vis('phone', on); $('emmab').classList.toggle('on', on); trayPlace(); }
+function showPhone(on) { phoneOpen = on; vis('phone', on); $('emmab').classList.toggle('on', on); }
 function togglePhone() { if (!G.playing || !$('msgs').children.length) return; if (phoneOpen) { phoneHide = 1e9; showPhone(false); } else { showPhone(true); phoneHide = phonePin ? 1e9 : clock.t + 20; } }
 async function emmaSays(...lines) {
   showPhone(true); phoneHide = 1e9;
-  for (const t of lines) { const p = document.createElement('p'); p.textContent = t; $('msgs').appendChild(p); while ($('msgs').children.length > 3) $('msgs').firstChild.remove(); trayPlace(); buzz(); await wait(1.5); }
+  for (const t of lines) {   // "Emma is typing…" first, then the message, like a real phone
+    const ty = document.createElement('p'); ty.className = 'typing'; ty.innerHTML = '<i></i><i></i><i></i>'; $('msgs').appendChild(ty); await wait(0.7); ty.remove();
+    const p = document.createElement('p'); p.textContent = t; $('msgs').appendChild(p); while ($('msgs').children.length > 5) $('msgs').firstChild.remove(); buzz(); await wait(1.2); }
   phoneHide = phonePin ? 1e9 : clock.t + 14;
 }
 onTick(() => { if (clock.t > phoneHide) { phoneHide = 1e9; showPhone(false); } });
@@ -206,75 +247,66 @@ talk.ui.caption = (who, text, final) => {
   if (final && who) guideHeard(who, text);
 };
 talk.ui.status = s => {
-  GD.prop = s || null; if (s && s.agreed && GD.d) GD.done[GD.done.length - 1] = s.who; guideDraw();
-  if (!s) { $('stat').innerHTML = G.decision ? 'One of you suggests, the other agrees. Then you go.' : ''; return; }
-  $('stat').innerHTML = `<span class="tick y">✓</span><b>${esc(nm(s.who) || 'Someone')}</b> suggests ${esc(s.label)}` +
-    (s.agreed ? ` <span class="tick y">✓</span><b>${esc(nm(s.other))}</b> agrees` : ` <span class="tick">✓</span>${esc(nm(s.other))}, do you agree?`);
+  GD.prop = s || null;
+  if (!s) {
+    const d = G.decision;
+    $('stat').innerHTML = d ? (d.btn ? d.btn.map(x => `<button type="button" data-o="${x.o}">${esc(x.label)}</button>`).join('') : `<span>${d.stations ? 'Click a station on the map when you have decided.' : 'Click a sign or a gate to look closer, or to go there.'}</span>`) : '';
+    if (d && d.btn) $('stat').querySelectorAll('button').forEach(b => (b.onclick = () => propose(d, b.dataset.o)));
+    return;
+  }
+  $('stat').innerHTML = `<span class="tick y">✓</span>` + (s.manual ? `<b>${esc(s.label[0].toUpperCase() + s.label.slice(1))}</b>` : `<b>${esc(nm(s.who) || 'Someone')}</b> suggests <b>${esc(s.label)}</b>`) +
+    (s.agreed ? ` <span class="tick y">✓</span>Go!` : `<span>· go together?</span><span class="gap"></span><button type="button" class="go" id="goB">Go</button><button type="button" id="notB">Not yet</button>`);
+  if (!s.agreed) { $('goB').onclick = () => talk.pick && talk.pick(s.choice, s.who); $('notB').onclick = () => talk.ui.status(null); }
 };
-talk.ui.hint = h => { GD.hint = h || null; guideDraw(); };
-talk.ui.mic = (s, d) => { $('mic').classList.toggle('off', s !== 'live'); if (s === 'error') showToast('Microphone problem. You can type instead.'); };
+talk.ui.hint = () => {};
+talk.ui.mic = (s, d) => { $('mic').classList.toggle('off', s !== 'live'); if (s === 'error' && talk.mode === 'mic') { document.body.dataset.input = 'keys'; showToast('Microphone problem. Type what you say instead.'); } };   // the typing box takes over, the game goes on
 onTick(() => { if (micOn()) $('lvl').style.width = Math.round(micLevel() * 100) + '%'; });
-function idleCaption() { $('cap').innerHTML = `<span class="idle">${talk.mode === 'keys' ? 'Type what each player says. The game moves when you agree.' : 'Talk to each other in English. The game listens.'}</span>`; $('pla').classList.remove('on'); $('plb').classList.remove('on'); }
+function idleCaption() { $('cap').innerHTML = `<span class="idle">Look around and talk it over in English.</span>`; $('pla').classList.remove('on'); $('plb').classList.remove('on'); }
 
-// =================== the talk guide ===================
-// "Talk about": the questions to settle at this decision, ticked as the pair covers them. Numbered pins sit on
-// the objects each question is about, "Signs here" repeats what those objects say in readable type, and on the
-// train a line strip shows where the train is. None of it names the answer.
-const GD = { d: null, done: [], hint: null, prop: null, pins: [] };
+// panels are drawn for a 1600×900 window and shrink with smaller ones (a tablet, a side panel)
+const uiScale = () => document.documentElement.style.setProperty('--s', (clamp(Math.min(W() / 1600, H() / 900), 0.62, 1) * (opt.text || 1)).toFixed(3)); uiScale(); addEventListener('resize', uiScale);
+
+// =================== reading the place, and going ===================
+// Nothing on screen names the options. Every sign, clock and gate in the scene can be pointed at: a gold frame shows
+// what the pointer is on, a click opens two actions at the object. "Look closer" flies the camera to it, so the pair
+// reads the real thing. "Go here" proposes that way, and the dock asks both players to confirm.
+const hintAfter = () => ({ off: 1e9, stuck: 45, often: 20 }[opt.hints] ?? 45);
+const GD = { d: null, pins: [], hover: null, menu: null, close: null, stuckAt: 1e9 };
 const bullets = s => s.split(' ').map(r => `<i class="bl${/\d/.test(r) ? ' red' : ''}">${r}</i>`).join('');
-const pinRef = n => (n ? `<i class="pinref">${n}</i>` : '');
+const propose = (d, id) => { const o = d.options.find(x => x.id === id); if (!o) return; const who = nextSpeaker(talk.turns.filter(t => t.scene === d.id)); talk.ui.status({ who, label: o.label, choice: o.id, agreed: false, other: who === 'A' ? 'B' : 'A', manual: true }); };
 function guideOpen(d) {
-  GD.d = d.talk ? d : null; GD.done = (d.talk || []).map(() => null); GD.hint = null; GD.prop = null; GD.now = -2; GD.pins = []; $('pins').innerHTML = '';
-  if (!GD.d) return;
+  GD.d = d; GD.pins = []; GD.hover = GD.menu = null; GD.stuckAt = clock.t + hintAfter();
   const U = active.scene === heraldSc ? HU : active.scene === station ? SU : null;
-  if (U) d.talk.forEach((it, i) => (it.pins || []).forEach(k => {
-    const h = U.hot.find(x => x.key === k), m = U[k] || (h && (h.pin || h.mesh)); if (!m) return;
-    const el = document.createElement('i'); el.textContent = i + 1; el.className = 'off'; $('pins').appendChild(el);
-    GD.pins.push({ el, m, i, box: new THREE.Box3().setFromObject(m) });
-  }));
-  guideDraw(); trayDraw(); vis('guide', true);
+  const lv = level(cam.pos.y);                         // only what is on this level: the street, the mezzanine or the platform
+  if (U) for (const h of U.hot) {
+    const m = h.pin || h.mesh; if (!m || level(h.shot.pos[1]) !== lv) continue;
+    const opt = Object.keys(d.go || {}).find(o => d.go[o].includes(h.key)) || null;
+    GD.pins.push({ h, m, opt, box: new THREE.Box3().setFromObject(m), r: null });
+  }
 }
-function guideClose() { GD.d = null; GD.pins = []; $('pins').innerHTML = ''; vis('guide', false); vis('tray', false); }
-function guideHeard(who, text) {
-  if (!GD.d) return;
-  GD.d.talk.forEach((it, i) => { if (!GD.done[i] && it.re && it.re.test(text)) GD.done[i] = who; });
-  guideDraw();
+function menuClose() { GD.menu = null; vis('tip', false); }
+// Inside the cutaway the camera must not fly through a floor: a close-up on another level goes out past the cut face
+// and back in. Levels: platform, mezzanine, street.
+const level = y => (y > L.street - 0.3 ? 2 : y > L.mezz - 0.1 ? 1 : 0);
+function camSafe(s, sec) {
+  const a = cam.pos, b = new THREE.Vector3(...s.pos), inside = v => v.z < L.front;
+  if ((inside(a) || inside(b)) && level(a.y) !== level(b.y)) return camVia(s, [[(a.x + b.x) / 2, (a.y + b.y) / 2, L.front + 3.5]], sec + 0.5);
+  return camTo(s, sec);
 }
-function guideDraw() {
-  const d = GD.d; if (!d) return;
-  const mine = talk.turns.filter(t => t.scene === d.id), last = d.talk.length - 1;
-  const pending = GD.prop && !GD.prop.agreed;
-  let now = GD.done.findIndex(x => !x); if (pending && !GD.done[last]) now = last;
-  const fresh = now !== GD.now; GD.now = now;
-  $('guiden').textContent = `${GD.done.filter(Boolean).length} of ${d.talk.length}`;
-  $('guidel').innerHTML = d.talk.map((it, i) => {
-    let say = '';
-    if (i === now) {
-      let who = pending && it.decide ? GD.prop.other : nextSpeaker(mine), list = pending && it.decide ? it.agree : it.say, text = list[mine.length % list.length];
-      if (GD.hint) { who = GD.hint.who; text = GD.hint.text; }
-      say = `<div class="say"><small class="${who.toLowerCase()}">${esc(nm(who))}, try saying</small>“${esc(text)}”</div>`;
-    }
-    return `<div class="it${GD.done[i] ? ' done' : ''}${i === now ? (fresh ? ' now in' : ' now') : ''}"><i class="pin">${GD.done[i] ? '✓' : i + 1}</i><div><b>${esc(it.t)}</b><span>${esc(it.sub)}</span></div><em class="ck">${GD.done[i] ? esc(nm(GD.done[i])) : ''}</em>${say}</div>`;
-  }).join('');
+async function lookCloser(p) {
+  const d = GD.d, back = { ...cam.shot, pos: cam.pos.toArray(), look: cam.look.toArray(), fov: cam.fov }; menuClose(); if (!d) return;
+  GD.close = { back }; vis('closer', true);
+  await camSafe({ ...p.h.shot, fov: p.h.shot.fov ?? 30 }, 0.8);
 }
-function trayDraw() {
-  const d = GD.d; if (!d) return;
-  const html = (d.signs || []).map(s => {
-    if (s.clock) return `<div class="scard"><small>${pinRef(s.n)}Countdown clock</small>${SU.rows.map(r => `<div class="row${r.late ? ' late' : ''}">${bullets(r.r)}<span>${esc(r.d)}</span><em>${r.late ? 'Delayed · ' : ''}${r.m} min</em></div>`).join('')}</div>`;
-    if (s.pa) return G.lastPA ? `<div class="scard"><small>Last announcement</small><p class="said">“${esc(G.lastPA)}”</p></div>` : '';
-    return `<div class="scard"><small>${pinRef(s.n)}${esc(s.head)}</small><div class="trk${s.routes && s.routes.length > 5 ? ' wide' : ''}"><b>${esc(s.big)}</b>${s.routes ? bullets(s.routes) : ''}</div>${s.note ? `<p>${esc(s.note)}</p>` : ''}</div>`;
-  }).join('');
-  $('trayl').innerHTML = html; vis('tray', !!html); trayPlace();
-}
-// Emma's phone and the tray share the right edge: the tray drops below the phone while a text is open
-function trayPlace() { $('tray').style.top = (phoneOpen ? 132 + $('phone').offsetHeight + 10 : 132) + 'px'; }
-// pins: the top-left corner of the object's box on screen; hidden when the object is hidden or out of view
+async function lookBack() { const c = GD.close; if (!c) return; GD.close = null; vis('closer', false); if (GD.d) await camSafe(c.back, 0.7); }
+function guideClose() { GD.d = null; GD.close = null; GD.pins = []; GD.hover = null; menuClose(); vis('halo', false); vis('closer', false); }
+function guideHeard() { GD.stuckAt = clock.t + hintAfter(); }
+// where each object is on screen
 const _pv = new THREE.Vector3();
 const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
 onTick(() => {
   if (!GD.pins.length) return;
   camera.updateMatrixWorld();
-  const rects = ['guide', 'tray', 'phone', 'obj'].filter(id => $(id).dataset.vis === '1').map(id => $(id).getBoundingClientRect());
   for (const p of GD.pins) {
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, ok = shown(p.m) && !mapOpen; const b = p.box;
     if (ok) for (let c = 0; c < 8; c++) {
@@ -283,26 +315,57 @@ onTick(() => {
       const sx = (_pv.x + 1) / 2 * W(), sy = (1 - _pv.y) / 2 * H();
       x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
     }
-    if (ok && (x1 < 60 || x0 > W() - 60 || y1 < 90 || y0 > H() - 90)) ok = false;       // the object itself is out of view
-    if (ok) {                                             // a corner of the object that no panel covers: top-left, top-right, bottom-left
-      const fit = (x, y) => [clamp(x - 20, 12, W() - 42), clamp(y - 20, 62, H() - 138)];
-      const free = ([x, y]) => !rects.some(r => x + 30 > r.left && x < r.right && y + 30 > r.top && y < r.bottom);
-      [x0, y0] = [fit(x0, y0), fit(x1 + 10, y0), fit(x0, y1 + 10)].find(free) || fit(x0, y0);
-    }
-    p.el.className = ok ? (GD.done[p.i] ? 'dim' : '') : 'off';
-    if (ok) p.el.style.transform = `translate(${x0.toFixed(1)}px,${y0.toFixed(1)}px)`;
+    if (ok && (x1 < 20 || x0 > W() - 20 || y1 < 60 || y0 > H() - 60)) ok = false;
+    p.r = ok ? [x0, y0, x1, y1] : null;
   }
 });
+const ptr = { x: -1, y: -1, on: false, down: null };
+const under = () => { const hits = GD.pins.filter(p => p.r && ptr.x > p.r[0] - 10 && ptr.x < p.r[2] + 10 && ptr.y > p.r[1] - 10 && ptr.y < p.r[3] + 10); return hits.sort((a, b) => (a.r[2] - a.r[0]) * (a.r[3] - a.r[1]) - (b.r[2] - b.r[0]) * (b.r[3] - b.r[1]))[0] || null; };
+addEventListener('pointermove', e => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.on = e.target.tagName === 'CANVAS'; });
+addEventListener('pointerdown', e => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.on = e.target.tagName === 'CANVAS'; ptr.down = ptr.on ? [e.clientX, e.clientY] : null; });
+addEventListener('pointerup', e => {
+  const dn = ptr.down; ptr.down = null;
+  if (!dn || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 6 || !GD.d || explore.on || mapOpen) return;
+  if (GD.close) { lookBack(); return; }
+  if (GD.d.stations) { mapClick(e.clientX, e.clientY); return; }
+  const p = under(); if (!p || p === GD.menu) { menuClose(); return; }
+  GD.menu = p; GD.stuckAt = clock.t + hintAfter();
+  $('tip').innerHTML = `<button type="button" id="tipLook">Look closer</button>` + (p.opt || GD.d.go ? `<button type="button" class="go" id="tipGo">Go here</button>` : '');
+  $('tipLook').onclick = () => lookCloser(p);
+  if ($('tipGo')) $('tipGo').onclick = () => { const d = GD.d; menuClose(); if (!d) return; if (p.opt) propose(d, p.opt); else showToast('You cannot go that way. Look for another one.'); };
+  vis('tip', true);
+});
+document.addEventListener('pointerleave', () => (ptr.on = false));
+addEventListener('keydown', e => { if (e.key === 'Escape' && GD.close) lookBack(); });
+onTick(() => {
+  const hov = GD.d && ptr.on && !mapOpen && !explore.on && !GD.close ? under() : null, fr = GD.menu || hov;
+  if (GD.d && !explore.on) renderer.domElement.style.cursor = hov || GD.close || (GD.d.stations && mapNear(ptr.x, ptr.y)) ? 'pointer' : '';
+  vis('halo', !!(fr && fr.r));
+  if (fr && fr.r) { const [x0, y0, x1, y1] = fr.r; $('halo').dataset.name = fr.h.name || fr.h.label.replace(/<[^>]+>/g, '').split('·')[0].trim(); Object.assign($('halo').style, { left: x0 - 8 + 'px', top: y0 - 8 + 'px', width: x1 - x0 + 16 + 'px', height: y1 - y0 + 16 + 'px' }); }
+  if (GD.menu) { if (!GD.menu.r) { menuClose(); return; } const [x0, y0, x1, y1] = GD.menu.r, T = $('tip'), tw = T.offsetWidth, th = T.offsetHeight; T.style.left = clamp((x0 + x1) / 2 - tw / 2, 12, W() - tw - 12) + 'px'; const floor = ($('dock').dataset.vis === '1' ? $('dock').getBoundingClientRect().top : H()) - 10; T.style.top = clamp(y1 + 16 + th < floor ? y1 + 16 : y0 - 16 - th, 70, floor - th) + 'px'; }   // never behind the dock
+  // one weak hint, only when the pair has been stuck for a while
+  if (GD.d && clock.t > GD.stuckAt && talk.mode !== 'demo') { GD.stuckAt = 1e9; if (GD.d.stuck) showToast(`<b>Hint</b> · ${esc(GD.d.stuck)}`); }
+});
+// the paper map: click a station to propose riding there
+const mapPts = () => Object.entries(MS.STATIONS).map(([k, s]) => { const [x, y] = screenOf(MS.px2w(s.x, s.y)); return { k, x, y }; });
+const mapNear = (x, y) => (active.scene === mapScene ? mapPts().map(p => ({ ...p, d: Math.hypot(p.x - x, p.y - y) })).filter(p => p.d < 34).sort((a, b) => a.d - b.d)[0] || null : null);
+function mapClick(x, y) {
+  const d = GD.d, p = mapNear(x, y); if (!p) return; GD.stuckAt = clock.t + hintAfter();
+  const o = d.stations[p.k]; if (o) propose(d, o); else showToast('That station is not close to Emma. Look again.');
+}
 // the line strip inside the train: past stop, next stop, and the car creeping between them
 const strip = { on: false, k: 0, to: 0, rate: 0 };
 function stripShow(route) {
   const R = route === 'Q' ? { list: RUN.list, sub: 'Express', dest: 'Coney Island' } : { list: RUN_R.list, sub: 'Local', dest: 'Bay Ridge–95 St' };
   $('striph').innerHTML = `${bullets(route)}<b>${route} ${R.sub}</b>to ${R.dest}<span>This train</span>`;
-  $('stripl').innerHTML = R.list.map((s, i) => `<div class="st${i === 0 ? ' past' : i === 1 ? ' next' : ''}">${esc(s.name)}</div>`).join('') + `<i class="car" id="car">${route}</i>`;
+  $('stripl').innerHTML = R.list.map((s, i) => `<div class="st${i === 0 ? ' past' : ''}">${esc(s.name)}</div>`).join('') + `<i class="car" id="car">${route}</i>`;
   Object.assign(strip, { on: true, k: 0.06, to: 0.8, rate: 0.07 }); document.body.classList.add('riding'); vis('strip', true);
 }
 function stripHide() { strip.on = false; document.body.classList.remove('riding'); vis('strip', false); }
-onTick(dt => { if (!strip.on) return; strip.k += (strip.to - strip.k) * Math.min(1, dt * strip.rate); const c = $('car'); if (c) c.style.left = (10 + 20 * strip.k).toFixed(2) + '%'; });
+onTick(dt => { if (!strip.on) return; strip.k += (strip.to - strip.k) * Math.min(1, dt * strip.rate); const c = $('car'); if (c) c.style.left = (10 + 20 * strip.k).toFixed(2) + '%'; [...$('stripl').querySelectorAll('.st')].forEach((el, i) => (el.className = 'st' + (i <= strip.k + 0.02 ? ' past' : i === Math.floor(strip.k + 0.02) + 1 ? ' next' : ''))); });
+
+// between decisions the players only watch: say so, quietly
+onTick(() => { const on = G.playing && !G.decision && !mapOpen; if (($('watch').dataset.vis === '1') !== on) vis('watch', on); });
 
 // keyboard input: Enter sends the line for the current speaker, Tab switches speaker
 let kbWho = 'A';
@@ -315,18 +378,23 @@ $('kbin').addEventListener('keydown', e => {
   if (e.key === 'Escape') $('kbin').blur();
 });
 
-function announce(text, sec = 4.5) { G.lastPA = text; trayDraw(); $('pat').textContent = text; vis('pa', true); talk.muted = true; speak(text); return wait(sec).then(() => { vis('pa', false); talk.muted = false; }); }
+function announce(text, sec = 4.5) { G.lastPA = text; const shown = opt.paText || !soundOn; $('pat').textContent = shown ? text : 'Announcement…'; $('pa').classList.toggle('listen', !shown); vis('pa', true); talk.muted = true; speak(text); return wait(sec).then(() => { vis('pa', false); talk.muted = false; }); }
 
 // a decision point: show the question, let them look around, wait for the talk to settle it
 async function ask(d, { until = null, look = true } = {}) {
-  G.decision = d; G.canLook = look; trip(d.step); objective(d); vis('dock', true); talk.ui.status(null); showTags(true); guideOpen(d);
+  G.decision = d; G.canLook = look; trip(d.step); vis('dock', true); talk.ui.status(null); showTags(true); guideOpen(d); idleCaption();
+  // the cue: it is your turn now. A beat of show, then the question settles at the top.
+  $('cuet').textContent = d.guide || d.title; $('cue').classList.remove('pop'); void $('cue').offsetWidth; $('cue').classList.add('pop'); vis('cue', true); tone(784, 0, 0.16, 0.14); tone(1047, 0.14, 0.3, 0.14);
+  wait(1.7).then(() => { vis('cue', false); if (G.decision === d) objective(d); });
   if (talk.mode === 'keys' && !RECORD) $('kbin').focus();
   const r = await decide(d, { until });
+  if (r.timedOut && !r.choice && GD.prop && !GD.prop.agreed) Object.assign(r, { choice: GD.prop.choice, agreed: true, proposer: GD.prop.who });   // doors closing: what they had just picked stands
   G.decision = null; G.canLook = false;
   showTags(false);
   if (explore.on) { setExplore(false); await wait(1.1); }
+  if (GD.close) await lookBack();
   await wait(r.timedOut ? 0.2 : 1.1);                    // let "…agrees ✓" be read before the scene moves
-  objective(null); guideClose(); talk.ui.status(null);
+  objective(null); vis('cue', false); guideClose(); talk.ui.status(null); vis('dock', false);                // the last line said does not hang over the next scene
   if (r.choice) G.steps.push({ n: Math.min(5, d.step), who: r.proposer || 'A', text: r.quote ? r.quote.text : '' });
   return r;
 }
@@ -338,9 +406,9 @@ $('emmab').onclick = () => togglePhone();
 function toggleLook() { if (!G.canLook && !explore.on) { showToast('You can look around when the trip stops for a decision'); return; } setExplore(!explore.on); }
 explore.onChange = on => { $('look').classList.toggle('on', on); vis('hint', on); };
 let mapOpen = false;
-function toggleMap(on = !mapOpen) { if (on && !G.playing) return; mapOpen = on; $('mapb').classList.toggle('on', on); vis('mapov', on); }
+function toggleMap(on = !mapOpen) { if (on && !G.playing) return; mapOpen = on; $('mapb').classList.toggle('on', on); vis('mapov', on); if (on) requestAnimationFrame(() => INK.zoomApply()); }
 $('mapb').onclick = () => toggleMap(); $('mapov').onclick = e => { if (e.target === $('mapov')) toggleMap(false); }; $('mapClose').onclick = () => toggleMap(false);
-$('hintk').onclick = () => { if (G.decision) hintNow(G.decision); else showToast('Hints appear when you have something to decide'); };
+$('hintk').onclick = () => { if (G.decision) showToast(`<b>Hint</b> · ${esc(G.decision.stuck || 'Look around.')}`); else showToast('Hints appear when you have something to decide'); };
 addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
   if (e.key === 'l' || e.key === 'L') toggleLook();
@@ -352,13 +420,40 @@ addEventListener('keydown', e => {
 
 // =================== sound: door chime, rumble, announcements ===================
 let ac = null, soundOn = false;
-$('sound').onclick = () => { soundOn = !soundOn; $('sound').textContent = soundOn ? '♪ On' : '♪ Off'; $('sound').classList.toggle('on', soundOn); if (soundOn && !ac) { try { ac = new AudioContext(); } catch { soundOn = false; } } if (!soundOn && 'speechSynthesis' in window) speechSynthesis.cancel(); };
+let master = null;   // every sound goes through one gain, so the volume option covers all of it
+const audioUp = () => { if (!soundOn || ac) return; try { ac = new AudioContext(); master = ac.createGain(); master.connect(ac.destination); master.gain.value = opt.volume / 100; } catch { soundOn = false; } };
+onOption((o, id) => {
+  soundOn = o.sound; $('sound').textContent = soundOn ? '♪ On' : '♪ Off'; $('sound').classList.toggle('on', soundOn);
+  if (id === 'sound') audioUp(); if (master) master.gain.value = o.volume / 100; if (!soundOn && 'speechSynthesis' in window) speechSynthesis.cancel();
+  if (id === 'text') uiScale();
+});
+addEventListener('pointerdown', audioUp);   // a saved "Sound on" starts audio at the first click (browsers need a gesture)
+$('sound').onclick = () => setOption('sound', !soundOn);
 const beep = (f = 1320) => tone(f, 0, 0.18, 0.12);
 const buzz = () => { tone(180, 0, 0.12, 0.2); tone(180, 0.18, 0.12, 0.2); };
-function tone(f, t0, d, g = 0.15) { if (!ac || !soundOn) return; const o = ac.createOscillator(), v = ac.createGain(); o.type = 'sine'; o.frequency.value = f; v.gain.setValueAtTime(0, ac.currentTime + t0); v.gain.linearRampToValueAtTime(g, ac.currentTime + t0 + 0.02); v.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t0 + d); o.connect(v).connect(ac.destination); o.start(ac.currentTime + t0); o.stop(ac.currentTime + t0 + d + 0.05); }
+function tone(f, t0, d, g = 0.15) { if (!ac || !soundOn) return; const o = ac.createOscillator(), v = ac.createGain(); o.type = 'sine'; o.frequency.value = f; v.gain.setValueAtTime(0, ac.currentTime + t0); v.gain.linearRampToValueAtTime(g, ac.currentTime + t0 + 0.02); v.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t0 + d); o.connect(v).connect((master || ac.destination)); o.start(ac.currentTime + t0); o.stop(ac.currentTime + t0 + d + 0.05); }
 const chime = () => { tone(659, 0, 0.9); tone(523, 0.45, 1.2); };
-function rumble(sec) { if (!ac || !soundOn) return; const n = ac.sampleRate * sec, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < n; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5 * Math.sin(Math.PI * i / n); } const s = ac.createBufferSource(); s.buffer = b; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300; s.connect(f).connect(ac.destination); s.start(); }
-function speak(text) { if (!soundOn || !('speechSynthesis' in window)) return; const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = 0.95; speechSynthesis.cancel(); speechSynthesis.speak(u); }
+function rumble(sec) { if (!ac || !soundOn) return; const n = ac.sampleRate * sec, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < n; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5 * Math.sin(Math.PI * i / n); } const s = ac.createBufferSource(); s.buffer = b; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300; s.connect(f).connect((master || ac.destination)); s.start(); }
+// announcements: recorded voice through a small "station loudspeaker" chain (band-limited, a short echo);
+// a line with no recording falls back to the browser voice
+const paBuf = {}; let paSrc = null, paOut = null;
+function paChain() {
+  if (paOut) return paOut;
+  const hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(), pk = ac.createBiquadFilter(), dl = ac.createDelay(0.5), fb = ac.createGain(), wet = ac.createGain(), dry = ac.createGain();
+  hp.type = 'highpass'; hp.frequency.value = 260; lp.type = 'lowpass'; lp.frequency.value = 4300; pk.type = 'peaking'; pk.frequency.value = 1900; pk.gain.value = 4; pk.Q.value = 0.8;
+  dl.delayTime.value = 0.085; fb.gain.value = 0.22; wet.gain.value = 0.28; dry.gain.value = 1.15;
+  hp.connect(lp).connect(pk); pk.connect(dry).connect(master || ac.destination); pk.connect(dl); dl.connect(fb).connect(dl); dl.connect(wet).connect(master || ac.destination);
+  return (paOut = hp);
+}
+async function paPlay(text) {
+  const url = PA_AUDIO[text]; if (!url || !ac) return false;
+  try {
+    if (!paBuf[text]) { const b64 = url.split(',')[1], bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); paBuf[text] = await ac.decodeAudioData(u8.buffer); }
+    if (paSrc) try { paSrc.stop(); } catch {}
+    const src = ac.createBufferSource(); src.buffer = paBuf[text]; src.playbackRate.value = (opt.paRate || 0.95) / 0.95; src.connect(paChain()); src.start(); paSrc = src; return true;
+  } catch { return false; }
+}
+function speak(text) { if (!soundOn) return; if (PA_AUDIO[text] && ac) { paPlay(text); return; } if (!('speechSynthesis' in window)) return; const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = opt.paRate; u.volume = opt.volume / 100; speechSynthesis.cancel(); speechSynthesis.speak(u); }
 
 // =================== transitions ===================
 function wipe(closing, cx, cy, sec = 0.6, label = '') {
@@ -410,9 +505,21 @@ mapScene.userData.SHOT.wide.explore = mapScene.userData.SHOT.wide.explore;
 explore.hotspots = [...SU.hot.map(h => ({ ...h, scene: station })), ...HU.hot.map(h => ({ ...h, scene: heraldSc }))];
 
 const MS = mapScene.userData;
+// test aid (?record only): every frame, does the camera's move since the last frame pass through a floor or wall?
+if (RECORD) {
+  const hits = (window.__camHits = []), prev = new THREE.Vector3(), rc = new THREE.Raycaster(); let prevSc = null;
+  onTick(() => {
+    const sc = active.scene, grp = sc === station ? ST : sc === heraldSc ? HS : null, p = camera.position;
+    if (grp && sc === prevSc && !explore.on) {
+      const d = p.distanceTo(prev);
+      if (d > 1e-4 && d < 2.5) { rc.set(prev, p.clone().sub(prev).normalize()); rc.far = d; const h = rc.intersectObject(grp, true)[0]; if (h) hits.push({ t: +clock.t.toFixed(1), sc: sc === station ? 'start' : 'herald', at: h.point.toArray().map(v => +v.toFixed(2)), y0: +prev.y.toFixed(2), y1: +p.y.toFixed(2) }); }
+    }
+    prevSc = sc; prev.copy(p);
+  });
+}
 const kidA = () => (active.scene === station ? kA : active.scene === ride ? rideKids[0] : active.scene === heraldSc ? hA : MS.pawns[0]);
 const kidB = () => (active.scene === station ? kB : active.scene === ride ? rideKids[1] : active.scene === heraldSc ? hB : MS.pawns[1]);
-$('mapwrap').prepend(MS.mapCanvas);
+$('mapzoom').prepend(MS.mapCanvas);
 // notes on the pocket map: pens, a highlighter and an eraser; the drawing stays for the whole trip
 const INK = { strokes: [], pen: '#e23b2e', cur: null };
 {
@@ -422,12 +529,24 @@ const INK = { strokes: [], pen: '#e23b2e', cur: null };
     x.beginPath(); if (st.pts.length === 1) { x.arc(st.pts[0][0], st.pts[0][1], st.w / 2, 0, 7); x.fill(); } else { st.pts.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py))); x.stroke(); } x.restore(); };
   INK.redraw = () => { x.clearRect(0, 0, ink.width, ink.height); INK.strokes.forEach(stroke); };
   const at = e => { const r = ink.getBoundingClientRect(); return [(e.clientX - r.left) * ink.width / r.width, (e.clientY - r.top) * ink.height / r.height]; };
-  ink.addEventListener('pointerdown', e => { ink.setPointerCapture(e.pointerId); INK.cur = { ...style(INK.pen), pts: [at(e)] }; INK.strokes.push(INK.cur); INK.redraw(); });
-  ink.addEventListener('pointermove', e => { if (!INK.cur) return; INK.cur.pts.push(at(e)); INK.redraw(); });
-  const end = () => (INK.cur = null); ink.addEventListener('pointerup', end); ink.addEventListener('pointercancel', end);
-  $('maptools').querySelectorAll('[data-pen]').forEach(b => (b.onclick = () => { INK.pen = b.dataset.pen; $('maptools').querySelectorAll('[data-pen]').forEach(o => o.classList.toggle('on', o === b)); }));
+  // zoom and pan: wheel or + / − zooms around the pointer, Move tool or right-drag pans; pens draw finer lines when zoomed in
+  const wrap = $('mapwrap'), zl = $('mapzoom'), Z = { s: 1, x: 0, y: 0 }; let pan = null;
+  const zApply = () => { const w = wrap.clientWidth, h = wrap.clientHeight; Z.x = Math.min(0, Math.max(w - w * Z.s, Z.x)); Z.y = Math.min(0, Math.max(h - h * Z.s, Z.y));
+    zl.style.transform = `translate(${Z.x}px, ${Z.y}px) scale(${Z.s})`; $('zoomPct').textContent = Math.round(Z.s * 100) + '%'; };
+  const zoomAt = (f, cx = wrap.clientWidth / 2, cy = wrap.clientHeight / 2) => { const ns = Math.min(3, Math.max(1, Z.s * f)); Z.x = cx - (cx - Z.x) * ns / Z.s; Z.y = cy - (cy - Z.y) * ns / Z.s; Z.s = ns; zApply(); };
+  INK.zoomReset = () => { Z.s = 1; Z.x = Z.y = 0; zApply(); }; INK.zoomApply = zApply;
+  wrap.addEventListener('wheel', e => { e.preventDefault(); const r = wrap.getBoundingClientRect(), k = r.width / wrap.clientWidth; zoomAt(Math.exp(-e.deltaY * 0.0015), (e.clientX - r.left) / k, (e.clientY - r.top) / k); }, { passive: false });
+  $('zoomIn').onclick = () => zoomAt(1.4); $('zoomOut').onclick = () => zoomAt(1 / 1.4); $('zoomPct').onclick = INK.zoomReset;
+  ink.addEventListener('contextmenu', e => e.preventDefault());
+  ink.addEventListener('pointerdown', e => { ink.setPointerCapture(e.pointerId);
+    if (INK.pen === 'hand' || e.button === 1 || e.button === 2) { pan = { x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y }; wrap.classList.add('panning'); return; }
+    const st = style(INK.pen); INK.cur = { ...st, w: st.w / Z.s, pts: [at(e)] }; INK.strokes.push(INK.cur); INK.redraw(); });
+  ink.addEventListener('pointermove', e => { if (pan) { const k = wrap.getBoundingClientRect().width / wrap.clientWidth; Z.x = pan.zx + (e.clientX - pan.x) / k; Z.y = pan.zy + (e.clientY - pan.y) / k; zApply(); return; } if (!INK.cur) return; INK.cur.pts.push(at(e)); INK.redraw(); });
+  const end = () => { INK.cur = null; pan = null; wrap.classList.remove('panning'); }; ink.addEventListener('pointerup', end); ink.addEventListener('pointercancel', end);
+  $('maptools').querySelectorAll('[data-pen]').forEach(b => (b.onclick = () => { INK.pen = b.dataset.pen; wrap.classList.toggle('hand', INK.pen === 'hand'); $('maptools').querySelectorAll('[data-pen]').forEach(o => o.classList.toggle('on', o === b)); }));
   $('inkUndo').onclick = () => { INK.strokes.pop(); INK.redraw(); }; $('inkClear').onclick = () => { INK.strokes.length = 0; INK.redraw(); };
-  addEventListener('keydown', e => { if (mapOpen && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('inkUndo').click(); } });
+  addEventListener('keydown', e => { if (!mapOpen || (e.target && e.target.tagName === 'INPUT')) return; if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('inkUndo').click(); }
+    else if (e.key === '+' || e.key === '=') zoomAt(1.4); else if (e.key === '-' || e.key === '_') zoomAt(1 / 1.4); else if (e.key === '0') INK.zoomReset(); });
 }
 // a short dip to dark for "a few minutes later" and for long walks nobody needs to watch
 async function dip(text = '', hold = 0.9) { const el = $('dip'); el.textContent = text; await tween(0.35, k => (el.style.opacity = k)); return async () => { await wait(hold); await tween(0.45, k => (el.style.opacity = 1 - k)); }; }
@@ -436,7 +555,7 @@ const turnstile = (U, lane, kid, dir = 1) => new Promise(res => {
   const r = U.rotors.reduce((b, c) => (Math.abs(c.z - lane) < Math.abs(b.z - lane) ? c : b)), base = r.turns * Math.PI * 2 / 3;
   const off = onTick(() => { const k = clamp(dir * (r.x + dir * 0.32 - kid.position.x) / 0.8); r.rotor.rotation.y = base + dir * smooth(k) * Math.PI * 2 / 3; if (k >= 1) { r.turns += dir; off(); res(); } });
 });
-function setClock(rows) { SU.rows.length = 0; SU.rows.push(...rows); SU.drawClock(0); trayDraw(); }
+function setClock(rows) { SU.rows.length = 0; SU.rows.push(...rows); SU.drawClock(0); }
 
 // =================== the trip ===================
 // a few people in the crowd walk back and forth, so the station is not frozen
@@ -447,17 +566,17 @@ async function run() {
     stroll(U.extras[11], [-12.5, MZ, -5.2], [1.2, MZ, -5.6], 1.0, id, 1.5 + k); stroll(U.extras[14], [-24, SY, 3.6], [4, SY, 3.9], 1.1, id, 2 + k); stroll(U.extras[4], [18.5, 0, -1.3], [9.5, 0, 1.2], 0.9, id, 4 + k);
   }
   setExplore(false); toggleMap(false);
-  ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'guide', 'tray', 'strip', 'doors', 'title', 'setup', 'result', 'report'].forEach(k => vis(k, false));
+  ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'strip', 'cue', 'watch', 'doors', 'title', 'setup', 'result', 'report'].forEach(k => vis(k, false));
   $('wipe').style.opacity = 0; $('dip').style.opacity = 0; $('dwl').style.display = $('dwr').style.display = 'none';
   Object.assign(G, { min: MISSION.startMin, legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: 'Q', decision: null, playing: true, t0: clock.t, lastPA: '' }); guideClose(); stripHide();
-  INK.strokes.length = 0; INK.redraw(); phonePin = false; showPhone(false); resetTalk(); $('msgs').innerHTML = ''; $('time').textContent = $('phonet').textContent = fmt(G.min); idleCaption(); setKbWho('A');
+  INK.strokes.length = 0; INK.redraw(); INK.zoomReset(); phonePin = false; showPhone(false); resetTalk(); $('msgs').innerHTML = ''; $('time').textContent = fmt(G.min); $('phonet').textContent = fmt(G.min).replace(/ [AP]M/, ''); idleCaption(); setKbWho('A');
   $('na').textContent = nm('A'); $('nb').textContent = nm('B');
   // reset actors
   kA.position.set(21.2, SY, 1.6); kB.position.set(22.0, SY, 0.4); kA.rotation.y = kB.rotation.y = -Math.PI / 2;
   qTrain.position.x = -120; nTrain.position.x = 120; rTrain.position.x = -120; wTrain.position.x = 120; rideState.speed = 0; herald.position.x = 140; hsLight.intensity = 0;
   for (const t of [qTrain, rTrain, wTrain, rides.Q.train, rides.R.train]) for (const s of [-1, 1]) doors(t, s, false, 0.01);
   setClock([{ r: 'Q', d: 'Coney Island', m: 2 }, { r: 'R', d: 'Bay Ridge–95 St', m: 5 }, { r: 'N', d: 'Coney Island', m: 7 }]);
-  emma.visible = true; HU.pole.visible = true; hTrain.visible = true;
+  emma.visible = true; HU.pole.visible = true; lostSet.visible = false; hTrain.visible = true;
   MS.pawns.forEach((p, i) => p.position.set(MS.tW.x + (i ? 0.85 : 0.25), 0.03, MS.tW.z - 0.7));
 
   // ---------- 1. the paper map ----------
@@ -476,7 +595,7 @@ async function run() {
   phonePin = false; phoneHide = clock.t + 3;
   vis('dock', false);
   await camTo(MS.SHOT.start, 1.3); await wait(0.3); await camTo(MS.SHOT.dive, 0.9, easeIn);
-  const [cx, cy] = screenOf(MS.tW.clone()); await wipe(true, cx, cy, 0.55, 'Times Sq–42 St'); if (!ok()) return;
+  const [cx, cy] = screenOf(MS.tW.clone()); await wipe(true, cx, cy, 0.55, '57 St–7 Av'); if (!ok()) return;
 
   // ---------- 2. the street: which entrance? ----------
   underground(station, ST, false); show(station); setShot(SHOT.streetHigh); setStage('station'); trip(2);
@@ -537,11 +656,11 @@ async function run() {
       gesture(kB, 'point', 1.2); await wait(0.5);
       const uA = walkPath(kA, [[-1.4, MZ, -9.9], [-3.0, MZ, -10.05], [-10.4, 0, -10.05], [-12.4, 0, -10.6]], 1.6, { face: Math.PI });
       const uB = wait(0.5).then(() => walkPath(kB, [[-1.4, MZ, -10.7], [-3.0, MZ, -10.85], [-10.4, 0, -10.85], [-13.5, 0, -10.9]], 1.6, { face: Math.PI }));
-      await wait(2.2); camTo(SHOT.utStair, 2.4); await wait(4.0); camTo(SHOT.utPlat, 2.8);
+      await wait(2.2); camTo(SHOT.utStair, 2.4); await wait(4.0); camVia(SHOT.utPlat, [[-3.6, 6.3, -10.4], [-8.4, 3.0, -10.2]], 3.2);   // down the stairwell, not through the floor
       await Promise.all([uA, uB]); if (!ok()) return;
       rumble(6); arrive(wTrain, -11.5, 6.5).then(() => { chime(); doors(wTrain, -1, true, 1.4); });
       await wait(4.5);
-      announce('This is an uptown W local train to Astoria. The next stop is 49th Street.', 5);
+      announce('This is an uptown W local train to Astoria. The next stop is 5th Avenue–59th Street.', 5);
       for (;;) {
         const q = await ask(D.wrongPlatform); if (!ok()) return;
         if (q.choice === 'back') break;
@@ -615,28 +734,44 @@ async function run() {
   // ---------- 5. the ride: where do we get off? ----------
   const RD = rides[route]; rides.Q.train.visible = route === 'Q'; rides.R.train.visible = route === 'R'; rideCar = RD.car; rideCar.add(...rideKids);
   show(ride); setShot(SHOT.rideIn); trip(5); stripShow(route);
-  tween(4, k => (rideState.speed = 16 * k), easeIn);
+  tween(4, k => (rideState.speed = 16 * k), easeIn); rumble(9);
   await doorWipe(false, 0.7);
-  await announce(`This is a ${route === 'Q' ? 'Coney Island–bound Q express' : 'Bay Ridge–bound R local'} train. The next stop is 34th Street–Herald Square.`, 5.5); if (!ok()) return;
+  const stops = STOPS[route];
+  await announce(`This is a ${route === 'Q' ? 'Coney Island–bound Q express' : 'Bay Ridge–bound R local'} train. The next stop is ${stops[0].say}.`, 5.5); if (!ok()) return;
   await camTo(SHOT.rideKids, 2.0);
-  let closeDoors; const doorsShut = new Promise(res => (closeDoors = res));
-  let got = null; const dec = ask(D.getOff, { until: doorsShut }).then(r => (got = r));
-  await Promise.race([dec, wait(talk.mode === 'demo' ? 30 : 16)]); if (!ok()) return;
-  // arrival: the tunnel slows, the Herald Sq tiles slide in and stop
-  announce('34th Street–Herald Square. Transfer is available to the B, D, F, M trains.', 5.2);
-  camTo(SHOT.rideIn, 1.6);
-  hsLight.intensity = 0; herald.position.x = 70; strip.to = 1; strip.rate = 0.55;
-  await tween(5.5, k => { rideState.speed = 16 * (1 - k); herald.position.x = 70 * (1 - k) * (1 - k); hsLight.intensity = 12 * smooth(Math.min(1, k * 2)); }, k => k);
-  if (!ok()) return;
-  await wait(0.4); chime(); await doors(RD.train, -1, true, 1.4);
-  if (!got) {                                             // still undecided with the doors open: they have a few seconds
-    vis('doors', true);
-    for (let s = 9; s > 0 && !got; s--) { $('doorsn').textContent = s; if (s <= 3) beep(880); await wait(1); }
-    vis('doors', false); closeDoors(); await dec;
-  } else closeDoors();
-  if (!ok()) return;
-  addMin(2);
-  const off = got.choice === 'off' && got.agreed;
+  let got = null, off = false;
+  for (let i = 0; i < stops.length; i++) {
+    const S = stops[i], last = i === stops.length - 1;
+    got = null; let closeDoors; const doorsShut = new Promise(res => (closeDoors = res));
+    const d = { ...D.getOff, btn: [{ o: 'off', label: 'Get off at the next stop' }, { o: 'stay', label: 'Stay on' }], id: 'getOff_' + S.key, demo: S.demo, situation: `The players ride a downtown ${route} train from 57 St-7 Av. They want to get off at 34 St-Herald Sq. The train is arriving at ${S.name}. They must decide together whether to get off at this stop or stay on. The doors will close soon.` };
+    const dec = ask(d, { until: doorsShut }).then(r => (got = r));
+    await Promise.race([dec, wait(talk.mode === 'demo' ? (last ? 30 : 9) : 10)]); if (!ok()) return;
+    // arrival: the tunnel slows, this station's wall slides in and stops
+    announce(S.arrive, last ? 5.2 : 3.6);
+    camTo(SHOT.rideIn, 1.6);
+    windowStation(S); hsLight.intensity = 0; herald.position.x = 70; strip.to = i + 1; strip.rate = 0.55;
+    await tween(5.5, k => { rideState.speed = 16 * (1 - k); herald.position.x = 70 * (1 - k) * (1 - k); hsLight.intensity = 12 * smooth(Math.min(1, k * 2)); }, k => k);
+    if (!ok()) return;
+    await wait(0.4); chime(); await doors(RD.train, -1, true, 1.4);
+    d.btn[0].label = 'Get off here'; if (!got && !GD.prop) talk.ui.status(null);
+    if (!got) {                                           // still undecided with the doors open: they have a few seconds
+      vis('doors', true);
+      for (let n = last ? 9 : 7; n > 0 && !got; n--) { $('doorsn').textContent = n; if (n <= 3) beep(880); await wait(1); }
+      vis('doors', false); closeDoors(); await dec;
+    } else closeDoors();
+    if (!ok()) return;
+    addMin(2);
+    off = got.choice === 'off' && got.agreed;
+    if (last) break;
+    if (off) {                                            // off too early: they wait on this platform for the next train
+      leg(false, `Got off too early, at ${S.name}`, got, 5);
+      const back = await dip(`${S.name} · not your stop. The next train comes in 5 minutes.`, 2.2); addMin(5, true); await back(); if (!ok()) return;
+    }
+    announce('Stand clear of the closing doors, please.', 2.2); chime(); await doors(RD.train, -1, false, 1.2);
+    camTo(SHOT.rideKids, 1.6); strip.to = i + 1.8; strip.rate = 0.25; rumble(8);
+    await tween(3, k => { rideState.speed = 16 * k; herald.position.x = -60 * k * k; }, k => k); herald.position.x = 140;
+    await announce(`The next stop is ${stops[i + 1].say}.`, 3.4); if (!ok()) return;
+  }
   if (off) { leg(true, 'Got off at 34 St–Herald Sq', got); vis('dock', false); await wait(0.3); await doorWipe(true, 0.6); stripHide(); if (!ok()) return; }
   else {
     // missed it: the doors close, the train goes on, and the paper map shows how far they went
@@ -644,7 +779,7 @@ async function run() {
     leg(false, `Missed the stop and rode to ${far.name}`, got, far.cost);
     announce('Stand clear of the closing doors, please.', 2.2); chime(); await doors(RD.train, -1, false, 1.2);
     tween(3, k => { rideState.speed = 16 * k; herald.position.x = -60 * k * k; }, k => k); await wait(1.6);
-    strip.to = 1.5; strip.rate = 0.5; vis('dock', false); const b = await dip(); stripHide(); if (!ok()) return;
+    strip.to = stops.length + 0.5; strip.rate = 0.5; vis('dock', false); const b = await dip(); stripHide(); if (!ok()) return;
     show(mapScene); setStage('map'); const hp = MS.px2w(810, st(34)); setShot({ pos: [hp.x + 1.5, 9.5, hp.z + 8.5], look: [hp.x + 0.6, 0, hp.z + 1.2], fov: 30 });
     MS.pawns.forEach((p, i) => p.position.set(hp.x + (i ? 0.55 : 0), 0.03, hp.z + 0.5));
     await b(); emmaSays(EMMA.missed);
@@ -677,14 +812,14 @@ async function run() {
     gesture(hB, 'point', 1.2); await wait(0.5);
     walkPath(hA, [[-21, 0, -0.5]], 1.7); walkPath(hB, [[-22, 0, -1.0]], 1.7); await wait(2.6);
     const b = await dip(); if (!ok()) return;
-    emma.visible = false; HU.pole.visible = false; hA.position.set(16.0, SY, 0.95); hB.position.set(15.2, SY, 0.2); setShot(SHOT.hsStreet);
+    emma.visible = false; HU.pole.visible = false; lostSet.visible = true; hA.position.set(16.0, SY, 0.95); hB.position.set(15.2, SY, 0.2); setShot(SHOT.hsStreet);
     const w1 = walkPath(hA, [[19.4, SY, 1.9]], 1.5, { face: Math.PI / 2 }), w2 = walkPath(hB, [[19.2, SY, 0.9]], 1.5, { face: Math.PI / 2 });
     await b(); addMin(2); await Promise.all([w1, w2]);
     hA.userData.look = 0.7; hB.userData.look = -0.7; await wait(1.0); hA.userData.look = -0.6; hB.userData.look = 0.6;
     await emmaSays(EMMA.lost); if (!ok()) return;
     hA.userData.look = hB.userData.look = 0;
     await ask(D.lost); if (!ok()) return; vis('dock', false);
-    const b2 = await dip('4 minutes later'); addMin(4, true); emma.visible = true; HU.pole.visible = true; await b2();
+    const b2 = await dip('4 minutes later'); addMin(4, true); emma.visible = true; HU.pole.visible = true; lostSet.visible = false; await b2();
   } else {
     leg(true, 'Took the 34 St exit', ex);
     gesture(hA, 'point', 1.2); await wait(0.5);
@@ -699,7 +834,7 @@ async function run() {
   // ---------- Emma ----------
   await camTo(SHOT.hsMeet, 1.6);
   emma.rotation.y = Math.atan2(hA.position.x - emma.position.x, hA.position.z - emma.position.z); gesture(emma, 'wave', 2.2); await wait(0.4); gesture(hA, 'wave', 1.8); gesture(hB, 'wave', 1.6);
-  trip(7); await wait(2.2); if (!ok()) return;
+  trip(7); await wait(0.9); showToast(`<b>Emma</b> · “${G.min > MISSION.dueMin ? EMMA.meetLate : EMMA.meet}”`); await wait(2.6); if (!ok()) return;
   G.playing = false; G.seconds = Math.round(clock.t - G.t0);
   showTags(false); showRings(false); vis('top', false); showPhone(false);
   await camTo(SHOT.hsEnd, 3.2, ease, 3); await wait(0.6); showResult();
@@ -748,7 +883,7 @@ const CODE = () => ($('inCode').value || Q.get('code') || '').trim();
 let titleDrift = null;
 function toTitle() {
   newRun(); stopMic(); G.playing = false; guideClose(); stripHide();
-  ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'guide', 'tray', 'strip', 'doors', 'setup', 'result', 'report', 'top'].forEach(k => vis(k, false));
+  ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'strip', 'cue', 'watch', 'doors', 'setup', 'options', 'result', 'report', 'top'].forEach(k => vis(k, false));
   $('dip').style.opacity = 0; $('wipe').style.opacity = 0;
   show(mapScene); setStage('title'); MS.setFold(0, 0); const tp = MS.tW; setShot({ pos: [tp.x + 6.2, 4.2, tp.z + 7.2], look: [tp.x - 2.6, 0.2, tp.z - 0.6], fov: 30 });
   MS.pawns.forEach((p, i) => p.position.set(tp.x + (i ? 0.85 : 0.25), 0.03, tp.z - 0.7)); [...MS.pawns, MS.ring].forEach(o => (o.visible = true)); MS.pawns.forEach(p => p.scale.setScalar(1.9)); MS.ring.scale.setScalar(1);
@@ -764,6 +899,8 @@ function setMode(m) {
 $('mMic').onclick = () => setMode('mic'); $('mKeys').onclick = () => setMode('keys');
 $('tstart').onclick = () => { vis('title', false); setMode(inputMode); vis('setup', true); };
 $('tdemo').onclick = () => begin('demo');
+$('topt').onclick = () => { drawOptions($('olist')); vis('title', false); vis('options', true); };
+$('oback').onclick = () => { vis('options', false); vis('title', true); };
 $('sback').onclick = () => { vis('setup', false); vis('title', true); };
 $('sgo').onclick = async () => {
   talk.names.A = $('inA').value.trim() || 'Minji'; talk.names.B = $('inB').value.trim() || 'Junho';
@@ -773,8 +910,9 @@ $('sgo').onclick = async () => {
       if (!CODE()) throw new Error('code');
       note.className = 'note'; note.innerHTML = 'Starting the microphone…';
       await startMic(CODE());
-      note.innerHTML = `<b>${esc(nm('A'))}</b>, say: “Hi, I’m ${esc(nm('A'))}.”`; await hearPlayer('A');
-      note.innerHTML = `Got it. <b>${esc(nm('B'))}</b>, say: “Hi, I’m ${esc(nm('B'))}.”`; await hearPlayer('B');
+      const again = w => why => { note.innerHTML = why === 'same' ? `That sounded like ${esc(nm(w === 'A' ? 'B' : 'A'))}. <b>${esc(nm(w))}</b>, please say it again: “Hi, I’m ${esc(nm(w))}. Nice to meet you.”` : `A little longer, please. <b>${esc(nm(w))}</b>, say: “Hi, I’m ${esc(nm(w))}. Nice to meet you.”`; };
+      note.innerHTML = `<b>${esc(nm('A'))}</b>, say: “Hi, I’m ${esc(nm('A'))}. Nice to meet you.”`; await hearPlayer('A', again('A'));
+      note.innerHTML = `Got it. <b>${esc(nm('B'))}</b>, say: “Hi, I’m ${esc(nm('B'))}. Nice to meet you.”`; await hearPlayer('B', again('B'));
     } catch (e) {
       note.className = 'note err'; const m = String(e && e.message);
       note.textContent = m === 'code' || m === 'code' ? 'Enter your class code to use the microphone.' : /token|401|code/.test(m) ? 'That class code did not work. Check it, or play with the keyboard.' : 'The microphone could not start here. Allow it in the browser, or play with the keyboard.';
@@ -785,7 +923,7 @@ $('sgo').onclick = async () => {
   begin(inputMode);
 };
 function begin(mode) {
-  talk.mode = mode; queueMicrotask(nameTags); if (mode === 'demo') { talk.names.A = 'Minji'; talk.names.B = 'Junho'; talk.demo = Q.get('demo') || 'oops'; }
+  talk.mode = mode; talk.auto = Q.has('agree'); queueMicrotask(nameTags); if (mode === 'demo') { talk.names.A = 'Minji'; talk.names.B = 'Junho'; talk.demo = Q.get('demo') || 'oops'; }
   document.body.dataset.input = mode === 'demo' ? 'demo' : mode;
   directorConfig({ code: mode === 'demo' ? '' : CODE() });
   if (!soundOn && !RECORD) $('sound').click();
@@ -793,7 +931,7 @@ function begin(mode) {
 }
 
 // =================== start ===================
-window.__say = say; window.__state = () => ({ stage: document.body.dataset.stage, decision: G.decision && G.decision.id, min: G.min, wrong: G.wrong, done: !!window.__done, turns: talk.turns.length });
+window.__say = say; window.__dbg = { GD, mapPts: () => mapPts(),  THREE, active, station, heraldSc, ride, camera, show, setShot, HU, SU, underground: on => underground(station, ST, on) }; window.__state = () => ({ stage: document.body.dataset.stage, decision: G.decision && G.decision.id, min: G.min, wrong: G.wrong, done: !!window.__done, turns: talk.turns.length });
 (async () => {
   await document.fonts.ready;
   start();

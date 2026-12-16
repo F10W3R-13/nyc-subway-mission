@@ -20,15 +20,15 @@ export const ROUTES = {
 
 // x: express (all trains stop) or local-only stop
 export const STATIONS = {
-  times:   { name: 'Times Sq–42 St', x: 665, y: st(42), all: true, dx: -150, dy: -30, align: 'right' },
+  times:   { name: 'Times Sq–42 St', x: 665, y: st(42), all: true, dx: -192, dy: -30, align: 'right' },
   pa:      { name: '42 St–Port Authority', x: AVE['8 Av'], y: st(42), all: true, dx: -20, dy: 40, align: 'right' },
   rock:    { name: '47–50 Sts–Rockefeller Ctr', x: AVE['6 Av'], y: st(48.5), all: true, dx: 22, dy: 6 },
   bryant:  { name: '42 St–Bryant Pk', x: AVE['6 Av'], y: st(42), all: true, dx: 22, dy: 36 },
   fifth:   { name: '5 Av', x: AVE['5 Av'], y: st(42), all: false, dx: 0, dy: 64, align: 'center' },
-  gc:      { name: 'Grand Central–42 St', x: 1250, y: st(42), all: true, dx: 22, dy: -24 },
+  gc:      { name: 'Grand Central–42 St', x: 1250, y: st(42), all: true, dx: 22, dy: 34 },
   herald:  { name: '34 St–Herald Sq', x: AVE['6 Av'], y: st(34), all: true, dx: 24, dy: -14 },
   penn7:   { name: '', x: AVE['7 Av'], y: st(34), all: true, dx: 0, dy: 0 },   // one label (at 8 Av) names both Penn Station stops, like the real map
-  penn8:   { name: '34 St–Penn Station', x: AVE['8 Av'], y: st(34), all: true, dx: 80, dy: 40, align: 'center' },
+  penn8:   { name: '34 St–\nPenn Station', x: AVE['8 Av'], y: st(34), all: true, dx: 80, dy: 36, align: 'center', size: 24 },
   hy:      { name: '34 St–Hudson Yards', x: 230, y: st(34), all: true, dx: 0, dy: 40, align: 'center' },
   s50a:    { name: '50 St', x: AVE['8 Av'], y: st(50), all: false, dx: -16, dy: 6, align: 'right' },
   s50_1:   { name: '50 St', x: 590, y: st(50), all: false, dx: -16, dy: 6, align: 'right' },
@@ -86,12 +86,12 @@ export function drawMap(folds = 4) {
   x.lineWidth = 6; x.beginPath(); x.moveTo(505, st(59)); x.lineTo(650, st(45)); x.lineTo(AVE['6 Av'], st(34)); x.lineTo(AVE['5 Av'], st(23)); x.lineTo(AVE['5 Av'] + 40, st(21)); x.stroke(); // Broadway
   // street and avenue names, small grey, like the real map
   x.fillStyle = '#8a8574'; font('600', 20); x.textBaseline = 'middle';
-  for (let n = 24; n <= 56; n += 2) { x.textAlign = 'left'; x.fillText(`W ${n} St`, 104, st(n) - 11); x.textAlign = 'right'; x.fillText(`E ${n} St`, 1838, st(n) - 11); }
+  for (let n = 24; n <= 56; n += 2) { if (n === 34 || n === 42) continue; x.textAlign = 'left'; x.fillText(`W ${n} St`, 104, st(n) - 11); x.textAlign = 'right'; x.fillText(`E ${n} St`, 1838, st(n) - 11); }
   for (const n of [23, 34, 42, 57]) { font('700', 22); x.fillStyle = '#6f6a5a'; x.textAlign = 'left'; x.fillText(`W ${n} St`, 104, st(n) - 12); x.textAlign = 'right'; x.fillText(`E ${n} St`, 1838, st(n) - 12); x.fillStyle = '#8a8574'; font('600', 20); }
   x.save(); x.fillStyle = '#7d786a'; font('700', 17);
-  for (const a in AVE) { x.save(); x.translate(AVE[a] + 7, 60); x.rotate(Math.PI / 2); x.textAlign = 'left'; x.fillText(a, 0, 0); x.restore(); x.save(); x.translate(AVE[a] + 7, MAP_H - 150); x.rotate(Math.PI / 2); x.fillText(a, 0, 0); x.restore(); }
-  x.textAlign = 'left'; font('700', 21); for (const a of ['8 Av', '7 Av', '6 Av', '5 Av', 'Park Av', '2 Av']) if (AVE[a]) for (const n of [38.4, 30.6]) x.fillText(a, AVE[a] + 9, st(n));   // avenue names again where the players are looking
-  x.save(); x.translate(586, st(47.6)); x.rotate(-0.72); x.textAlign = 'center'; x.fillText('Broadway', 0, -10); x.restore();
+  for (const a in AVE) { x.save(); font('700', 16); x.textAlign = 'center'; x.fillText(a, AVE[a], st(57) - 34); x.restore(); x.save(); x.translate(AVE[a] + 7, st(23) + 40); x.rotate(Math.PI / 2); x.fillText(a, 0, 0); x.restore(); }
+  x.textAlign = 'left'; font('700', 21); for (const a of ['8 Av', '7 Av', '6 Av', '5 Av', 'Park Av', '2 Av']) if (AVE[a]) for (const n of [38.4, 30.6]) { const left = a === '6 Av' && n < 34; x.textAlign = left ? 'right' : 'left'; x.fillText(a, AVE[a] + (left ? -9 : 9), st(n)); }   // avenue names again where the players are looking
+  x.save(); x.translate(552, st(47.6)); x.rotate(-0.72); x.textAlign = 'center'; x.fillText('Broadway', 0, -10); x.restore();
   x.restore();
   x.fillStyle = '#5f9cbf'; font('italic 600', 30); x.textAlign = 'center';
   x.save(); x.translate(44, 760); x.rotate(-Math.PI / 2); x.fillText('Hudson River', 0, 0); x.restore();
@@ -113,23 +113,25 @@ export function drawMap(folds = 4) {
   // station names with a paper-coloured halo
   for (const id in STATIONS) {
     const s = STATIONS[id];
-    font(s.all ? '700' : '600', s.all ? 27 : 22); x.textAlign = s.align || 'left'; x.textBaseline = 'middle';
+    font(s.all ? '700' : '600', s.size || (s.all ? 27 : 22)); x.textAlign = s.align || 'left'; x.textBaseline = 'middle';
     x.lineWidth = 8; x.strokeStyle = '#f3eedd'; x.lineJoin = 'round';
-    x.strokeText(s.name, s.x + s.dx, s.y + s.dy); x.fillStyle = '#1a1a1a'; x.fillText(s.name, s.x + s.dx, s.y + s.dy);
+    s.name.split('\n').forEach((t, i) => { const ty = s.y + s.dy + i * (s.size || 27) * 1.1; x.strokeText(t, s.x + s.dx, ty); x.fillStyle = '#1a1a1a'; x.fillText(t, s.x + s.dx, ty); });
   }
   // route bullets next to each line, like the map's line labels
   const tag = (routes, px, py) => routes.forEach((r, i) => drawBullet(x, px + i * 30, py, 13, r));
-  tag(['A', 'C', 'E'], 420, st(55.5)); tag(['1', '2', '3'], 560, st(53.6)); tag(['N', 'Q', 'R', 'W'], 700, st(53.2));
+  tag(['A', 'C', 'E'], 396, st(55.5)); tag(['1', '2', '3'], 560, st(53.6)); tag(['N', 'Q', 'R', 'W'], 700, st(53.2));
   tag(['B', 'D', 'F', 'M'], 830, st(53.6)); tag(['4', '5', '6'], 1268, st(54)); tag(['7'], 1460, st(43.6)); tag(['S'], 960, st(43.8));
   tag(['R', 'W'], 900, st(26.4)); tag(['1'], 590, st(25.4)); tag(['C', 'E'], 420, st(25.4)); tag(['F', 'M'], 830, st(25.4)); tag(['6'], 1268, st(25.6));
   // title block and legend (top-left / bottom-right)
+  const LX = -90, LY = 10;   // legend sits left of the E street names
+  x.save(); x.translate(LX, LY);
   x.fillStyle = '#1a1a1a'; x.fillRect(1460, 1250, 380, 240); x.fillStyle = '#fff'; x.fillRect(1466, 1256, 368, 228);
   font('700', 24); x.fillStyle = '#1a1a1a'; x.textAlign = 'left'; x.fillText('Legend', 1486, 1286);
   x.beginPath(); x.arc(1500, 1336, 13, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 4.5; x.strokeStyle = '#1a1a1a'; x.stroke();
   font('600', 21); x.fillStyle = '#1a1a1a'; x.fillText('All trains stop', 1528, 1337);
   x.beginPath(); x.arc(1500, 1386, 7.5, 0, Math.PI * 2); x.fill(); x.fillText('Local trains only', 1528, 1387);
-  font('600', 17); x.fillStyle = '#6f6a5a'; x.fillText('Express trains skip ● stops.', 1486, 1440);
-  x.fillStyle = '#1a1a1a'; x.fillRect(1380, 150, 440, 110); font('700', 34); x.fillStyle = '#fff'; x.fillText('New York City Subway', 1398, 190); font('600', 22); x.fillText('Midtown Manhattan', 1400, 232);
+  font('600', 17); x.fillStyle = '#6f6a5a'; x.fillText('Express trains skip ● stops.', 1486, 1440); x.restore();
+  x.fillStyle = '#1a1a1a'; x.fillRect(1352, 150, 400, 104); font('700', 31); x.fillStyle = '#fff'; x.textAlign = 'left'; x.fillText('New York City Subway', 1370, 188); font('600', 21); x.fillText('Midtown Manhattan', 1372, 228);
   // fold creases: faint shading at each panel edge
   for (let k = 1; k < folds; k++) {
     const fx = (MAP_W / folds) * k, g = x.createLinearGradient(fx - 26, 0, fx + 26, 0);

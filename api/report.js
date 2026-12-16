@@ -17,9 +17,9 @@ const PHRASES = [
 ];
 const EXAMPLES = {
   "Where do we need to go?": "Where do we need to go first?",
-  "How about we take the…?": "How about we take the 6 train?",
-  "Why don't we…?": "Why don't we walk from Grand Central?",
-  "What do you think?": "I like the N train. What do you think?",
+  "How about we take the…?": "How about we take the R train?",
+  "Why don't we…?": "Why don't we get off at Herald Square?",
+  "What do you think?": "I like the Q train. What do you think?",
   "Sounds good. Let's go!": "Sounds good. Let's go!",
   "Which train should we take?": "Which train should we take now?",
 };

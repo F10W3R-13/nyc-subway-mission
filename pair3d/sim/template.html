@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Subway Mission</title>
-<meta name="claude:search" content="Subway Mission is a 3D speaking game for two English learners. Two players find their way through the New York subway from Times Square to 34th Street, and each step only moves on when one suggests and the other agrees, by voice or typed lines. Wrong turns play out and cost time. Casual low-poly diorama look with a watchable demo.">
+<meta name="claude:search" content="Subway Mission is a 3D speaking game for two English learners. Two players find their way through the New York subway from 57th Street to 34th Street, and each step only moves on when one suggests and the other agrees, by voice or typed lines. Wrong turns play out and cost time. Casual low-poly diorama look with a watchable demo.">
 <style>
 /*FONTS*/
 :root { --a: #f0694a; --b: #3f7fe6; --gold: #ffcf3f; --navy: #1b2142; --ink: #e9edf8; --mute: #8e97bd; --ok: #7ef0b5; --bad: #ff8a7a; }
@@ -25,9 +25,8 @@ kbd { font: 700 10px/1 Nunito, sans-serif; padding: 3px 5px; border-radius: 4px;
 .trip span { padding: 6px 9px; border-radius: 8px; white-space: nowrap; transition: background .4s, color .4s; }
 .trip i { width: 9px; height: 2px; background: rgba(255,255,255,.16); }
 .trip span.done { color: var(--ok); } .trip span.now { color: #2b2100; background: var(--gold); }
-.obj { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 22px 12px; border-radius: 14px; white-space: nowrap; }
-.obj small { font: 800 11px/1 Nunito, sans-serif; color: var(--gold); text-transform: uppercase; letter-spacing: .8px; }
-.obj b { font: 600 23px/1 Fredoka, sans-serif; }
+.obj { padding: 13px 26px 15px; border-radius: 16px; white-space: nowrap; background: #1b2142; box-shadow: 0 14px 34px rgba(5,10,30,.4), 0 0 0 2px var(--gold); }
+.obj b { font: 600 27px/1 Fredoka, sans-serif; }
 .right { justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .clk { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 12px; }
 .clk b { font: 600 21px/1 Fredoka, sans-serif; font-variant-numeric: tabular-nums; transition: color .3s; }
@@ -36,15 +35,29 @@ kbd { font: 700 10px/1 Nunito, sans-serif; padding: 3px 5px; border-radius: 4px;
 .tools { display: flex; gap: 6px; pointer-events: auto; }
 .tools button { border: 0; cursor: pointer; padding: 8px 11px; border-radius: 10px; font: 700 12.5px/1 Nunito, sans-serif; display: flex; gap: 6px; align-items: center; color: #dfe5ff; }
 .tools button:hover { filter: brightness(1.25); } .tools button.on { background: #fff; color: #1b2142; }
-@media (max-width: 1500px) { .trip span:not(.now) { font-size: 0; padding: 5px; } .trip span:not(.now)::before { content: ""; display: block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .obj b { font-size: 20px; } .tools button kbd { display: none; } }
+@media (max-width: 1500px) { .trip span:not(.now) { font-size: 0; padding: 5px; } .trip span:not(.now)::before { content: ""; display: block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .obj b { font-size: 22px; } .tools button kbd { display: none; } }
 
 /* ---------- Emma's texts ---------- */
-.phone { position: absolute; right: 20px; top: 132px; width: 268px; border-radius: 22px; padding: 12px 12px 14px; background: #0f1226; box-shadow: 0 18px 44px rgba(5,10,30,.5), 0 0 0 2px #2c335e; }
-.phone header { display: flex; align-items: center; gap: 9px; padding: 0 4px 10px; border-bottom: 1px solid rgba(255,255,255,.07); font: 800 13.5px/1 Nunito, sans-serif; }
-.phone header i { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #c9a6ff, #8a5cd6 70%); }
-.phone header small { margin-left: auto; font: 700 11px/1 Nunito, sans-serif; color: var(--mute); }
-.msgs { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-.msgs p { align-self: flex-start; max-width: 96%; padding: 8px 11px; border-radius: 14px 14px 14px 4px; background: #2b3160; font: 600 14px/1.35 Nunito, sans-serif; animation: pop .25s ease-out; }
+.phone { position: absolute; right: 22px; top: 128px; width: 270px; height: 470px; border-radius: 42px; padding: 9px; background: #121316; box-shadow: 0 24px 50px rgba(5,10,30,.55), inset 0 0 0 1.5px #3a3d44, 0 0 0 1px #000; transform-origin: 100% 100%; rotate: -2deg; }
+.phone .scr { position: relative; height: 100%; border-radius: 34px; overflow: hidden; background: #fff; color: #111; display: flex; flex-direction: column; }
+.phone .sb { display: flex; align-items: center; height: 38px; padding: 4px 22px 0 26px; font: 700 13px/1 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #111; flex: none; }
+.phone .sb .isl { position: absolute; left: 50%; top: 9px; translate: -50% 0; width: 82px; height: 24px; border-radius: 14px; background: #121316; }
+.phone .sb .ic { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+.phone .sb .bars { display: flex; align-items: flex-end; gap: 1.5px; height: 10px; } .phone .sb .bars i { width: 3px; background: #111; border-radius: 1px; }
+.phone .sb .bat { width: 22px; height: 11px; border: 1.5px solid #9a9a9e; border-radius: 3.5px; padding: 1px; position: relative; } .phone .sb .bat::before { content: ''; display: block; height: 100%; width: 62%; background: #111; border-radius: 1.5px; } .phone .sb .bat::after { content: ''; position: absolute; right: -4px; top: 2.5px; width: 1.5px; height: 4px; background: #9a9a9e; border-radius: 1px; }
+.phone header { flex: none; display: grid; grid-template-columns: 24px 1fr 24px; align-items: center; padding: 4px 10px 9px; border-bottom: 1px solid #e6e6ea; background: #f7f7f9; }
+.phone header .bk { font: 400 26px/1 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #2f7cf6; margin-top: -3px; }
+.phone header .who { display: flex; flex-direction: column; align-items: center; gap: 3px; font: 600 11.5px/1 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #111; }
+.phone header .who i { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font: 700 16px/1 -apple-system, "Helvetica Neue", Arial, sans-serif; font-style: normal; color: #fff; background: linear-gradient(180deg, #b49af0, #7d5bd0); }
+.phone .day { flex: none; text-align: center; padding: 10px 0 2px; font: 600 10.5px/1 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #8e8e93; }
+.msgs { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; padding: 6px 12px 8px; overflow: hidden; }
+.msgs p { align-self: flex-start; max-width: 82%; padding: 8px 12px; border-radius: 18px; background: #e9e9eb; color: #111; font: 400 14.5px/1.3 -apple-system, "Helvetica Neue", Arial, sans-serif; animation: pop .25s ease-out; }
+.msgs p + p { margin-top: 1px; } .msgs p:last-child:not(.typing) { border-bottom-left-radius: 5px; }
+.msgs p.typing { display: flex; gap: 4px; padding: 11px 13px; } .msgs p.typing i { width: 7px; height: 7px; border-radius: 50%; background: #9b9ba1; animation: dot 1s infinite; } .msgs p.typing i:nth-child(2) { animation-delay: .15s; } .msgs p.typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes dot { 0%, 60%, 100% { opacity: .35; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+.phone .bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px 22px; } .phone .bar span { flex: 1; height: 32px; border-radius: 16px; border: 1px solid #d6d6db; padding: 0 12px; display: flex; align-items: center; font: 400 13px/1 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #b0b0b5; }
+.phone .bar b { width: 30px; height: 30px; border-radius: 50%; background: #e3e3e8; }
+.phone .scr::after { content: ''; position: absolute; left: 50%; bottom: 7px; translate: -50% 0; width: 104px; height: 4px; border-radius: 3px; background: #111; }
 @keyframes pop { from { transform: translateY(8px) scale(.96); opacity: 0; } }
 
 /* ---------- the dock: what was said, what the game understood ---------- */
@@ -68,49 +81,47 @@ body[data-input="keys"] .kb { display: flex; }
 .mic { position: absolute; right: 16px; top: 12px; display: none; align-items: center; gap: 6px; font: 800 11px/1 Nunito, sans-serif; color: var(--mute); text-transform: uppercase; letter-spacing: .5px; }
 body[data-input="mic"] .mic { display: flex; } .mic i { width: 8px; height: 8px; border-radius: 50%; background: #ff5a4d; } .mic.off i { background: #666; }
 .mic u { display: block; width: 46px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; } .mic u s { display: block; height: 100%; width: 0; background: var(--ok); }
-/* ---------- talk guide: what to talk about, numbered pins on the scene, what the signs say ---------- */
-.gh { display: flex; justify-content: space-between; align-items: baseline; font: 800 11.5px/1 Nunito, sans-serif; color: var(--gold); letter-spacing: .8px; text-transform: uppercase; }
-.gh span { font: 700 11.5px/1 Nunito, sans-serif; color: var(--mute); letter-spacing: 0; text-transform: none; }
-.list { position: absolute; left: 20px; top: 70px; width: 340px; padding: 13px 12px 10px; border-radius: 16px; }
-.list .gh { padding: 0 4px; }
-.it { display: grid; grid-template-columns: 24px 1fr auto; gap: 2px 10px; align-items: start; padding: 9px 8px; border-radius: 11px; margin-top: 5px; transition: background .25s, color .25s; }
-.it b { font: 600 16px/1.25 Fredoka, sans-serif; display: block; } .it span { font: 600 12.5px/1.35 Nunito, sans-serif; color: #a9b3d6; display: block; margin-top: 2px; }
-.it .ck { font: 800 11.5px/24px Nunito, sans-serif; font-style: normal; color: var(--ok); white-space: nowrap; visibility: hidden; } .it.done .ck { visibility: visible; }
-.it.done b { color: #bfe9d3; } .it.done span { display: none; }
-.it.now { background: #fff; color: var(--navy); } .it.now.in { animation: pop .3s ease-out; } .it.now span { color: #4a557f; }
-.it .say { grid-column: 2 / 4; margin-top: 7px; background: #eef1fb; border-radius: 9px; padding: 8px 10px; font: 600 15.5px/1.3 Fredoka, sans-serif; color: var(--navy); }
-.it .say small { display: block; font: 800 10.5px/1 Nunito, sans-serif; color: #7a6200; letter-spacing: .5px; text-transform: uppercase; margin-bottom: 5px; }
-.it .say small.a { color: #c2472b; } .it .say small.b { color: #2a5fc0; }
-.pin, .pins i, .pinref { display: grid; place-items: center; border-radius: 50%; background: var(--gold); color: #2b2100; font-style: normal; font-family: Nunito, sans-serif; font-weight: 800; }
-.pin { width: 24px; height: 24px; font-size: 13px; line-height: 1; } .it.done .pin { background: rgba(126,240,181,.22); color: var(--ok); }
-.pins { position: absolute; inset: 0; overflow: hidden; }
-.pins i { position: absolute; left: 0; top: 0; width: 30px; height: 30px; font-size: 16px; line-height: 1; box-shadow: 0 0 0 4px rgba(255,207,63,.32), 0 5px 14px rgba(0,0,0,.45); transition: opacity .25s, background .25s; }
-.pins i.dim { background: #cfd5ea; box-shadow: 0 0 0 3px rgba(255,255,255,.2); opacity: .75; } .pins i.off { opacity: 0; }
-.tray { position: absolute; right: 20px; top: 132px; width: 300px; padding: 13px 12px 12px; border-radius: 16px; transition: top .3s ease-out; }
-.tray .gh { padding: 0 2px; }
-.scard { background: #0b0d14; border-radius: 10px; padding: 9px 11px 10px; margin-top: 8px; }
-.scard small { display: flex; align-items: center; font: 800 10.5px/1 Nunito, sans-serif; color: var(--mute); letter-spacing: .6px; text-transform: uppercase; margin-bottom: 8px; }
-.pinref { display: inline-grid; width: 17px; height: 17px; font-size: 10.5px; line-height: 1; margin-right: 6px; letter-spacing: 0; }
-.scard .trk { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font: 700 16px/1.15 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #fff; } .scard .trk b { margin-right: 4px; } .scard .trk.wide b { flex-basis: 100%; margin-bottom: 2px; }
-.scard p { font: 600 12.5px/1.35 Nunito, sans-serif; color: #c9cfe6; margin-top: 6px; } .scard p.said { font: 700 13.5px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #ffcf8a; margin-top: 0; }
-.scard .row { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; font: 700 14.5px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; padding: 3px 0; color: #fff; } .scard .row em { font-style: normal; } .scard .row.late em { color: #ffb347; }
 .bl { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fccc0a; color: #111; font: 700 13px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; font-style: normal; flex: none; } .bl.red { background: #ee352e; color: #fff; }
-.strip { position: absolute; left: 50%; transform: translateX(-50%); top: 112px; width: 720px; padding: 12px 20px 12px; border-radius: 14px; }
-.strip .hd { display: flex; align-items: center; gap: 9px; font: 700 15px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; } .strip .hd span { color: var(--mute); font: 700 12px/1 Nunito, sans-serif; margin-left: auto; }
+.strip { position: absolute; left: 50%; transform: translateX(-50%); top: 112px; width: 720px; padding: 17px 20px 12px; border-radius: 3px; background: #0c0c0e; box-shadow: 0 10px 26px rgba(0,0,0,.45); }
+.strip::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 2px; background: #fff; }
+.strip .hd { display: flex; align-items: center; gap: 9px; font: 700 15px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; } .strip .hd span { color: #9a9ca3; font: 700 11px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: .5px; text-transform: uppercase; margin-left: auto; }
 .strip .line { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 16px; }
 .strip .line::before { content: ""; position: absolute; left: 10%; right: 10%; top: 5px; height: 7px; border-radius: 4px; background: #fccc0a; }
-.st { position: relative; text-align: center; font: 700 12.5px/1.2 Nunito, sans-serif; color: #c9cfe6; }
+.st { position: relative; text-align: center; font: 700 12.5px/1.2 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #d6d6d8; }
 .st::before { content: ""; display: block; width: 11px; height: 11px; margin: 0 auto 8px; border-radius: 50%; background: #fff; border: 3px solid #111; position: relative; }
-.st.past { color: var(--mute); } .st.past::before { background: #7b819c; }
+.st.past { color: #85878e; } .st.past::before { background: #7b7d85; }
 .st.next { color: #fff; } .st.next::before { box-shadow: 0 0 0 4px rgba(255,207,63,.5); } .st.next::after { content: "next stop"; display: block; margin-top: 3px; font: 800 10px/1 Nunito, sans-serif; color: var(--gold); letter-spacing: .5px; text-transform: uppercase; }
 .strip .car { position: absolute; top: -5px; left: 10%; translate: -50% 0; width: 46px; height: 27px; border-radius: 7px; background: #dfe3ea; border: 2px solid #111; display: grid; place-items: center; font: 800 13px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; font-style: normal; color: #111; }
 .strip .car::after { content: "▶"; position: absolute; right: -14px; font-size: 9px; color: var(--gold); }
-body.riding .pa { top: 228px; } body.riding .doors, body.riding #toast { top: 292px; }
-@media (max-height: 800px) { .it:not(.now) span { display: none; } .scard p:not(.said) { display: none; } .list { top: 64px; } }
+body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 296px; }
+/* reading the place: a frame on what the pointer is on, and two actions beside it */
+.halo { position: absolute; border: 3px solid var(--gold); border-radius: 8px; box-shadow: 0 0 0 2px rgba(10,13,32,.55), 0 0 24px rgba(255,205,70,.45); }
+.halo::after { content: attr(data-name); position: absolute; left: -3px; bottom: calc(100% + 6px); padding: 4px 9px; border-radius: 7px; background: rgba(10,13,32,.86); color: #fff; font: 800 12.5px/1 Nunito, sans-serif; letter-spacing: .3px; white-space: nowrap; }
+.tip { position: absolute; left: 0; top: 0; display: flex; gap: 6px; padding: 6px; border-radius: 13px; background: rgba(20,25,52,.96); box-shadow: 0 14px 36px rgba(0,0,0,.5); pointer-events: auto; }
+.tip button { border: 0; cursor: pointer; border-radius: 9px; padding: 10px 16px; font: 800 14px/1 Nunito, sans-serif; color: #e6ebff; background: rgba(255,255,255,.12); white-space: nowrap; } .tip button:hover { filter: brightness(1.2); } .tip button.go { background: var(--gold); color: #2b2100; }
+.closer { position: absolute; left: 50%; transform: translateX(-50%); top: 92px; padding: 9px 16px; border-radius: 999px; background: rgba(20,25,52,.9); font: 700 13.5px/1 Nunito, sans-serif; color: #dfe5ff; }
+.top, .dock, .phone, .strip, .pa, .doors, #toast, .hint, .card, .title > div, .report .in, .maptools { zoom: var(--s, 1); }
+.turn { display: none; }
+@media (orientation: portrait) and (max-width: 900px) { .turn { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; padding: 40px; text-align: center; background: var(--navy); font: 600 22px/1.4 Fredoka, sans-serif; } }
+/* the cue that it is time to talk, and the quiet note that it is not */
+.cue { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%) rotate(-3deg); padding: 22px 44px 24px; border-radius: 26px; background: var(--gold); color: #2b2100; text-align: center; box-shadow: 0 10px 0 #b78b12, 0 30px 60px rgba(5,10,30,.5); zoom: var(--s, 1); }
+.cue b { display: block; font: 700 76px/1 Fredoka, sans-serif; letter-spacing: -1px; text-transform: uppercase; } .cue span { display: block; margin-top: 10px; font: 600 24px/1.2 Fredoka, sans-serif; }
+.cue.pop { animation: cue .5s cubic-bezier(.2,1.5,.4,1); } @keyframes cue { from { transform: translate(-50%, -50%) rotate(8deg) scale(.4); } }
+.watch { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: rgba(18,22,46,.62); font: 700 12.5px/1 Nunito, sans-serif; color: #c5cbe6; letter-spacing: .3px; zoom: var(--s, 1); }
+.stat .gap { flex: 1; } .stat button { border: 0; cursor: pointer; border-radius: 9px; padding: 8px 14px; font: 800 13px/1 Nunito, sans-serif; color: #dfe5ff; background: rgba(255,255,255,.12); flex: none; }
+.stat button:hover { filter: brightness(1.2); } .stat button.go { background: var(--gold); color: #2b2100; padding: 9px 22px; font-size: 15px; box-shadow: 0 3px 0 #b78b12; }
+.stat button.by { margin-left: auto; background: none; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; padding: 4px 2px; font-weight: 700; }
+/* chrome steps back: progress, clock and tools are there when looked for */
+.top .trip, .top .clk, .top .tools button:not(.on) { background: rgba(18,22,46,.62); box-shadow: none; }
 
 /* announcements, toasts, look-around hint */
 .pa { position: absolute; left: 50%; transform: translateX(-50%); top: 112px; max-width: min(860px, calc(100vw - 770px)); display: flex; gap: 14px; align-items: center; padding: 12px 18px; border-radius: 14px; background: rgba(8,9,12,.92); }
 .pa .spk { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #ffb347; color: #111; font: 800 15px/1 Nunito, sans-serif; flex: none; }
+.pa .eq { display: none; align-items: center; gap: 3px; height: 22px; } .pa.listen .eq { display: flex; }
+.pa .eq i { width: 4px; height: 100%; border-radius: 2px; background: #ffb347; animation: eq .9s ease-in-out infinite; transform-origin: 50% 50%; }
+.pa .eq i:nth-child(2) { animation-delay: -.2s; } .pa .eq i:nth-child(3) { animation-delay: -.5s; } .pa .eq i:nth-child(4) { animation-delay: -.1s; } .pa .eq i:nth-child(5) { animation-delay: -.35s; }
+@keyframes eq { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(1); } }
+.pa.listen p { font: 800 16px/1 Nunito, sans-serif; color: #ffcf8a; letter-spacing: .3px; }
 .pa p { font: 700 18px/1.35 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #ffcf8a; }
 .hint { position: absolute; left: 20px; bottom: 22px; padding: 9px 13px; border-radius: 12px; font: 700 12.5px/1.5 Nunito, sans-serif; color: #dfe5ff; }
 #toast { position: absolute; left: 50%; top: 176px; transform: translateX(-50%); padding: 10px 16px; border-radius: 12px; font: 600 15px/1.2 Nunito, sans-serif; opacity: 0; white-space: nowrap; }
@@ -122,8 +133,11 @@ body.riding .pa { top: 228px; } body.riding .doors, body.riding #toast { top: 29
 
 /* pocket map */
 .mapov { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10,13,32,.72); pointer-events: auto; }
-.mapwrap { position: relative; line-height: 0; border-radius: 6px; box-shadow: 0 30px 80px rgba(0,0,0,.5); margin-bottom: 44px; }
-.mapwrap canvas { max-width: 82vw; max-height: 76vh; border-radius: 6px; display: block; }
+.mapwrap { position: relative; line-height: 0; border-radius: 6px; box-shadow: 0 30px 80px rgba(0,0,0,.5); margin-bottom: 56px; overflow: hidden; }
+#mapzoom { position: relative; transform-origin: 0 0; }
+.mapwrap canvas { max-width: 88vw; max-height: 83vh; border-radius: 6px; display: block; }
+.mapwrap.hand #ink { cursor: grab; } .mapwrap.panning #ink { cursor: grabbing; }
+.maptools #zoomPct { min-width: 54px; justify-content: center; font-variant-numeric: tabular-nums; }
 .mapwrap #ink { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; cursor: crosshair; touch-action: none; }
 .maptools { position: absolute; bottom: 3.2vh; left: 50%; translate: -50% 0; display: flex; gap: 6px; align-items: center; padding: 7px 9px; border-radius: 14px; background: #1b2142; box-shadow: 0 10px 30px rgba(0,0,0,.4); font: 700 12.5px/1 Nunito, sans-serif; color: #dfe5ff; }
 .maptools button { border: 0; cursor: pointer; height: 32px; min-width: 32px; padding: 0 10px; border-radius: 9px; background: rgba(255,255,255,.08); color: inherit; font: inherit; display: flex; align-items: center; gap: 6px; }
@@ -148,6 +162,16 @@ body.riding .pa { top: 228px; } body.riding .doors, body.riding #toast { top: 29
 .setup .who.a i { background: radial-gradient(circle at 50% 38%, #ffb29c, #f0694a 70%); } .setup .who.b i { background: radial-gradient(circle at 50% 38%, #8fc0ff, #3f7fe6 70%); }
 .setup input[type=text] { flex: 1; width: 100%; height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.25); padding: 0 12px; font: 700 15px/1 Nunito, sans-serif; outline: none; } .setup input:focus { border-color: var(--gold); }
 .seg { display: flex; gap: 6px; margin-bottom: 12px; } .seg button { flex: 1; border: 1px solid rgba(255,255,255,.14); background: transparent; border-radius: 10px; padding: 11px 8px; cursor: pointer; font: 700 14px/1 Nunito, sans-serif; color: #c9d0ee; } .seg button.on { background: #fff; color: #1b2142; border-color: #fff; }
+.options .card { width: 940px; }
+.options .olist { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 30px; margin-top: 18px; }
+.options section h4 { font: 800 12px/1 Nunito, sans-serif; color: var(--mute); text-transform: uppercase; letter-spacing: .6px; margin: 12px 0 8px; }
+.options .orow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid rgba(255,255,255,.07); }
+.options .orow b { font: 700 14.5px/1.2 Nunito, sans-serif; } .options .orow small { display: block; margin-top: 4px; font: 600 12px/1.35 Nunito, sans-serif; color: var(--mute); max-width: 190px; }
+.options .orow small.soon { color: #e7b84a; }
+.options .seg { margin: 0; gap: 4px; } .options .seg button { flex: none; padding: 8px 10px; font-size: 13px; }
+.options input[type=range] { width: 150px; accent-color: var(--gold); } .options output { font: 700 13px/1 Nunito, sans-serif; width: 30px; text-align: right; }
+.options .orow:has(input[type=range]) { grid-template-columns: 1fr auto auto; }
+.options footer { display: flex; justify-content: flex-end; margin-top: 18px; }
 .setup .note { font: 600 13px/1.5 Nunito, sans-serif; color: var(--mute); min-height: 40px; } .setup .note b { color: #fff; } .setup .note.err { color: var(--bad); }
 .how { display: grid; gap: 12px; } .how div { display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: start; font: 600 14.5px/1.45 Nunito, sans-serif; color: #d6dcf2; }
 .how div i { font: 600 15px/30px Fredoka, sans-serif; font-style: normal; width: 30px; height: 30px; border-radius: 50%; text-align: center; background: rgba(255,207,63,.16); color: var(--gold); } .how b { color: #fff; }
@@ -186,10 +210,11 @@ body.riding .pa { top: 228px; } body.riding .doors, body.riding #toast { top: 29
 <body data-stage="title" data-input="keys">
 <div id="stage"></div>
 <div class="ui">
-  <div class="pins" id="pins"></div>
+  <div class="halo" id="halo" data-vis="0" data-rise="0"></div>
+  <div class="tip" id="tip" data-vis="0" data-rise="6"></div>
   <div class="top" id="top" data-vis="0">
     <div class="trip glass" id="trip"><span>Map</span><i></i><span>Entrance</span><i></i><span>Gate</span><i></i><span>Platform</span><i></i><span>Train</span><i></i><span>Exit</span></div>
-    <div class="obj glass" id="obj" data-vis="0"><small id="objn">Talk and decide together</small><b id="objt"></b></div>
+    <div class="obj" id="obj" data-vis="0"><b id="objt"></b></div>
     <div class="right">
       <div class="clk glass"><b id="time">2:40 PM</b><span>Meet Emma by <em>3:00</em><br><em>5 Av &amp; W 34 St</em></span></div>
       <div class="tools">
@@ -201,11 +226,12 @@ body.riding .pa { top: 228px; } body.riding .doors, body.riding #toast { top: 29
       </div>
     </div>
   </div>
-  <div class="phone" id="phone" data-vis="0" data-rise="14"><header><i></i>Emma<small id="phonet">2:40 PM</small></header><div class="msgs" id="msgs"></div></div>
-  <div class="list glass" id="guide" data-vis="0"><div class="gh">Talk about<span id="guiden"></span></div><div id="guidel"></div></div>
-  <div class="tray glass" id="tray" data-vis="0"><div class="gh">Signs here<span>what is written around you</span></div><div id="trayl"></div></div>
+  <div class="phone" id="phone" data-vis="0" data-rise="40"><div class="scr"><div class="sb"><span id="phonet">2:40</span><i class="isl"></i><span class="ic"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span>5G<span class="bat"></span></span></div><header><span class="bk">‹</span><span class="who"><i>E</i>Emma ›</span><span></span></header><div class="day">Today</div><div class="msgs" id="msgs"></div><div class="bar"><b></b><span>Text Message</span></div></div></div>
   <div class="strip glass" id="strip" data-vis="0"><div class="hd" id="striph"></div><div class="line" id="stripl"></div></div>
-  <div class="pa" id="pa" data-vis="0"><div class="spk">♪</div><p id="pat"></p></div>
+  <div class="cue" id="cue" data-vis="0" data-rise="0"><b>Talk time!</b><span id="cuet"></span></div>
+  <div class="closer" id="closer" data-vis="0" data-rise="0">Click anywhere to step back</div>
+  <div class="watch" id="watch" data-vis="0" data-rise="0">Now watch</div>
+  <div class="pa" id="pa" data-vis="0"><div class="spk">♪</div><p id="pat"></p><span class="eq"><i></i><i></i><i></i><i></i><i></i></span></div>
   <div class="doors" id="doors" data-vis="0">DOORS CLOSING IN <span id="doorsn">8</span></div>
   <div class="hint glass" id="hint" data-vis="0">Drag to move · right-drag to turn · scroll to zoom<br>Click a sign to read it · <b>L</b> to go back</div>
   <div class="badge" id="badge" data-vis="0"></div>
@@ -218,15 +244,18 @@ body.riding .pa { top: 228px; } body.riding .doors, body.riding #toast { top: 29
     <div class="kb"><button class="a" id="kbwho" type="button">Minji</button><input id="kbin" type="text" autocomplete="off" spellcheck="false" placeholder="Type what Minji says and press Enter · Tab switches speaker"></div>
   </div>
   <div class="mapov" id="mapov" data-vis="0" data-rise="0">
-    <div class="mapwrap" id="mapwrap"><canvas id="ink"></canvas></div>
+    <div class="mapwrap" id="mapwrap"><div id="mapzoom"><canvas id="ink"></canvas></div></div>
     <div class="maptools" id="maptools">
       <button type="button" data-pen="#e23b2e" class="on" title="Red pen"><i style="background:#e23b2e"></i></button>
       <button type="button" data-pen="#1f5fd6" title="Blue pen"><i style="background:#1f5fd6"></i></button>
       <button type="button" data-pen="#16181d" title="Black pen"><i style="background:#16181d"></i></button>
       <button type="button" data-pen="marker" class="mk" title="Highlighter"><i style="background:#ffd83a"></i></button>
       <button type="button" data-pen="eraser" title="Eraser">Eraser</button>
+      <button type="button" data-pen="hand" title="Move the map (or drag with the right mouse button)">✋ Move</button>
       <span></span>
       <button type="button" id="inkUndo">Undo</button><button type="button" id="inkClear">Clear</button>
+      <span></span>
+      <button type="button" id="zoomOut" title="Zoom out (−)">−</button><button type="button" id="zoomPct" title="Fit the whole map (0)">100%</button><button type="button" id="zoomIn" title="Zoom in (+)">+</button>
       <span></span>
       <button type="button" id="mapClose">Close <kbd>M</kbd></button>
     </div>
@@ -236,7 +265,7 @@ body.riding .pa { top: 228px; } body.riding .doors, body.riding #toast { top: 29
     <div>
       <h1>Subway<br><span>Mission</span></h1>
       <p>Two players. One trip across New York. Read the signs, talk it over in English, and get to Emma on time.</p>
-      <div class="row"><button class="btn go" id="tstart" type="button">Start</button><button class="btn" id="tdemo" type="button">Watch a demo</button></div>
+      <div class="row"><button class="btn go" id="tstart" type="button">Start</button><button class="btn" id="tdemo" type="button">Watch a demo</button><button class="btn" id="topt" type="button">Options</button></div>
     </div>
   </div>
   <div class="screen dim setup" id="setup" data-vis="0">
@@ -262,6 +291,13 @@ body.riding .pa { top: 228px; } body.riding .doors, body.riding #toast { top: 29
       <footer><button class="btn" id="sback" type="button">Back</button><button class="btn go" id="sgo" type="button">Start the trip</button></footer>
     </div>
   </div>
+  <div class="screen dim options" id="options" data-vis="0">
+    <div class="card">
+      <h2><small>Options</small>Set up the trip</h2>
+      <div class="olist" id="olist"></div>
+      <footer><button class="btn go" id="oback" type="button">Done</button></footer>
+    </div>
+  </div>
   <div class="screen dim result" id="result" data-vis="0">
     <div class="card">
       <div class="head"><div><h2><small id="rk">Trip complete</small><span id="rh">You met Emma!</span></h2><div class="stars" id="stars"></div></div><div class="big"><b id="rt">2:54 PM</b><span id="rs"></span></div></div>
@@ -274,6 +310,7 @@ body.riding .pa { top: 228px; } body.riding .doors, body.riding #toast { top: 29
   </div>
   <div class="screen report" id="report" data-vis="0" data-rise="0"><div class="in" id="repin"></div></div>
 </div>
+<div class="turn">Turn your screen sideways to play.</div>
 <div id="wipe"><span id="wipet"></span></div>
 <div id="dip"></div>
 <div class="doorwipe l" id="dwl"></div><div class="doorwipe r" id="dwr"></div>

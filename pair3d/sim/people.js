@@ -80,7 +80,9 @@ export function gesture(p, kind, dur = 1.2, which = 'armR') {
   };
 }
 // walk along points [[x,y,z],...] at `speed` units/s; stairs are just points with a different y
+export const WALKING = { n: 0 };   // how many of the players' characters are walking right now
 export function walkPath(p, pts, speed = 1.6, { face } = {}) {
+  const kid = !!p.userData.kid; if (kid) WALKING.n++;
   const v = pts.map(q => new THREE.Vector3(...q));
   v.unshift(p.position.clone());
   const seg = []; let L = 0;
@@ -94,7 +96,7 @@ export function walkPath(p, pts, speed = 1.6, { face } = {}) {
     if (flat > 0.05) { const want = Math.atan2(dir.x, dir.z); p.rotation.y = turnToward(p.rotation.y, want, 0.25); }
     u.speedK = flat > 0.05 && Math.abs(dir.y) / flat > 0.3 ? 0.75 : 1;
     u.walk = Math.min(1, k * L / 0.3, (L - k * L) / 0.3 + 0.05);
-  }, k => k).then(() => { u.walk = 0; if (face !== undefined) return turnTo(p, face); });
+  }, k => k).then(() => { if (kid) WALKING.n--; u.walk = 0; if (face !== undefined) return turnTo(p, face); });
 }
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const turnToward = (a, b, k) => a + wrap(b - a) * k;

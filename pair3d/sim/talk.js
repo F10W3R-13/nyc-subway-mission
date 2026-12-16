@@ -37,11 +37,11 @@ export async function startMic(code) {
   if (!window.STT || !navigator.mediaDevices) throw new Error('no_mic');
   const source = await window.STT.mic();
   mic.session = await window.STT.start({ code, source, maxSpeakers: 2,
-    onStatus: (s, d) => talk.ui.mic(s, d),
+    onStatus: (s, d) => { if (s === 'error' && mic.fail) mic.fail(new Error('mic')); talk.ui.mic(s, d); },
     onTurn: u => {
       if (!u.text || talk.muted) return;
       const label = u.speaker && u.speaker !== 'PENDING' ? u.speaker : null;
-      if (mic.waiting) { if (u.final && label) { const w = mic.waiting; mic.waiting = null; w(label, u.text); } return; }
+      if (mic.waiting) { if (u.final) mic.waiting(label, u.text); return; }
       const who = label ? playerOf(label) : null;
       if (!u.final) { talk.ui.caption(who, u.text, false); return; }
       if (mic.seen[u.order]) return; mic.seen[u.order] = 1;
@@ -54,11 +54,19 @@ function playerOf(label) {
   return mic.map[label];
 }
 // voice check: resolves with what the next speaker said, and ties their voice to `who`
-export function hearPlayer(who) {
-  return new Promise(res => { mic.waiting = (label, text) => { for (const k of Object.keys(mic.map)) if (mic.map[k] === who) delete mic.map[k]; mic.map[label] = who; res(text); }; });
+// A short turn comes back unlabelled ("PENDING"), and the first turns of a session can get the wrong label,
+// so a turn that has no label, or the label the other player already has, is not taken: onRetry(why) asks again.
+export function hearPlayer(who, onRetry = () => {}) {
+  return new Promise((res, rej) => { mic.fail = e => { mic.waiting = null; mic.fail = null; rej(e); }; mic.waiting = (label, text) => {
+    if (!label) return onRetry('short');
+    if (mic.map[label] && mic.map[label] !== who) return onRetry('same');
+    mic.waiting = null; mic.fail = null;
+    for (const k of Object.keys(mic.map)) if (mic.map[k] === who) delete mic.map[k];
+    mic.map[label] = who; res(text);
+  }; });
 }
 export function swapPlayers() { for (const k of Object.keys(mic.map)) mic.map[k] = mic.map[k] === 'A' ? 'B' : 'A'; }
-export async function stopMic() { const s = mic.session; mic.session = null; mic.map = {}; mic.seen = {}; if (s) await s.stop().catch(() => {}); }
+export async function stopMic() { const s = mic.session; mic.session = null; mic.waiting = null; mic.map = {}; mic.seen = {}; if (s) await s.stop().catch(() => {}); }
 export const micLevel = () => (mic.session ? mic.session.level() : 0);
 
 // ---------- decide ----------
@@ -73,7 +81,7 @@ export function decide(d, { until = null, hintAfter = 14 } = {}) {
   talk.lastTurnAt = clock.t;
   return new Promise(resolve => {
     const finish = (r, timedOut = false) => {
-      if (done) return; done = true; listeners.delete(onTurn); offTick(); talk.ui.hint(null);
+      if (done) return; done = true; talk.pick = null; listeners.delete(onTurn); offTick(); talk.ui.hint(null);
       const mine = talk.turns.slice(start);
       const q = [...mine].reverse().find(t => t.who === r.proposer) || mine[mine.length - 1] || null;
       resolve({ choice: r.agreed || timedOut ? r.choice : null, agreed: !!r.agreed, proposer: r.proposer, quote: q, event: evt, timedOut, turns: mine.length });
@@ -81,7 +89,7 @@ export function decide(d, { until = null, hintAfter = 14 } = {}) {
     const show = r => {
       last = r;
       const o = d.options.find(x => x.id === r.choice);
-      talk.ui.status(o ? { who: r.proposer, label: o.label, agreed: r.agreed, other: r.proposer === 'A' ? 'B' : 'A' } : null);
+      talk.ui.status(o ? { who: r.proposer, label: o.label, choice: o.id, agreed: r.agreed && (r.final || talk.mode === 'demo' || talk.auto), other: r.proposer === 'A' ? 'B' : 'A' } : null);
     };
     const onTurn = async () => {
       const mine = talk.turns.slice(start), my = ++seq;
@@ -89,13 +97,16 @@ export function decide(d, { until = null, hintAfter = 14 } = {}) {
       const local = ruleScene(d, mine);
       show(local);
       const ai = askScene(d, mine, talk.names);            // the LLM always hears the turn (it also picks events and hints)
-      if (confident(local) && !(d.events && d.events.length)) { finish(local); return; }
+      const auto = talk.mode === 'demo' || talk.auto;   // outside the demo the pair confirms with Go; the game never guesses that "okay" meant yes
+      if (auto && confident(local) && !(d.events && d.events.length)) { finish(local); return; }
       const r = await ai;
       if (done || my !== seq) return;
-      if (r.source === 'ai') { if (r.hint) aiHint = r.hint; if (r.event) evt = r.event; show(r); if (r.agreed) finish(r); }
-      else if (confident(local)) finish(local);
+      if (r.source === 'ai') { if (r.hint) aiHint = r.hint; if (r.event) evt = r.event; show(r); if (r.agreed && auto) finish(r); }
+      else if (auto && confident(local)) finish(local);
     };
     listeners.add(onTurn);
+    // the Go button: the pair confirms a choice by hand, so the game never has to guess whether "okay" meant yes
+    talk.pick = (choice, who) => { if (done) return; const r = { choice, proposer: who || last.proposer || nextSpeaker(talk.turns.slice(start)), agreed: true, final: true }; show(r); finish(r); };
     // a "try saying" frame after a silence; it rotates between the two players
     const offTick = onTick(() => {
       if (done || clock.t < hintAt) return;

@@ -30,7 +30,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 export const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
 // ---------- clock and tweens ----------
-export const clock = { t: 0, dt: 0 };
+export const clock = { t: 0, dt: 0, scale: 1 };   // scale > 1 fast-forwards everything (used while the players only watch a walk)
 const tweens = [];
 export const ease = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 export const easeOut = k => 1 - Math.pow(1 - k, 3);
@@ -60,6 +60,14 @@ export function camTo(s, sec = 1.4, ez = ease, arc = 0) {
   cam.shot = s;
   return tween(sec, k => { cam.pos.lerpVectors(p0, p1, k); cam.pos.y += Math.sin(Math.PI * k) * arc; cam.look.lerpVectors(l0, l1, k); cam.fov = lerp(f0, f1, k); }, ez);
 }
+// fly to a shot through waypoints ([x,y,z] for the camera), on a smooth curve: used where a straight move would pass
+// through a floor, e.g. down a stairwell to the level below
+export function camVia(s, via, sec = 2.4, ez = ease) {
+  const curve = new THREE.CatmullRomCurve3([cam.pos.clone(), ...via.map(v => new THREE.Vector3(...v)), new THREE.Vector3(...s.pos)], false, 'centripetal');
+  const l0 = cam.look.clone(), l1 = new THREE.Vector3(...s.look), f0 = cam.fov, f1 = s.fov ?? f0;
+  cam.shot = s;
+  return tween(sec, k => { curve.getPointAt(k, cam.pos); cam.look.lerpVectors(l0, l1, k); cam.fov = lerp(f0, f1, k); }, ez);
+}
 // keep the camera on a moving target with the shot's offset (used to follow walkers and trains)
 export function follow(getTarget, offset, lookOffset = [0, 0, 0], stiff = 4) {
   const tgt = new THREE.Vector3();
@@ -71,10 +79,14 @@ export function follow(getTarget, offset, lookOffset = [0, 0, 0], stiff = 4) {
     cam.pos.lerp(tgt.clone().add(off), k); cam.look.lerp(tgt.clone().add(lo), k);
   });
 }
+// Shots are composed for 16:9. On a narrower window (a 4:3 tablet, a side panel) the vertical angle opens up so the
+// same width of the scene stays in frame: nothing at the sides is lost, the extra goes to floor and ceiling.
+const WIDE = 16 / 9, RAD = Math.PI / 180;
+const fitFov = fov => { const a = W() / H(); return a >= WIDE ? fov : Math.min(110, 2 * Math.atan(Math.tan(fov * RAD / 2) * WIDE / a) / RAD); };
 function applyCam() {
   camera.position.copy(cam.pos);
   if (cam.shake) camera.position.add(new THREE.Vector3(Math.sin(clock.t * 37) * cam.shake, Math.sin(clock.t * 53) * cam.shake * 0.6, 0));
-  if (Math.abs(camera.fov - cam.fov) > 1e-3) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
+  const f = fitFov(cam.fov); if (Math.abs(camera.fov - f) > 1e-3) { camera.fov = f; camera.updateProjectionMatrix(); }
   camera.lookAt(cam.look);
   if (cam.roll) camera.rotateZ(cam.roll);
   camera.updateMatrixWorld();
@@ -180,6 +192,7 @@ composer.addPass(new OutputPass());
 export function show(scene) { active.scene = scene; camera.near = scene.userData.near ?? 0.3; camera.updateProjectionMatrix(); rp.scene = scene; if (gtao) gtao.scene = scene; scene.userData.onShow?.(); }
 
 function step(dt) {
+  dt *= clock.scale;
   clock.dt = dt; clock.t += dt;
   for (let i = tweens.length - 1; i >= 0; i--) {
     const tw = tweens[i], k = clamp((clock.t - tw.t0) / tw.sec);

@@ -63,10 +63,16 @@ function car(route, dest, sub, { cab = false, tail = false, stops } = {}) {
       if (t === 'wall') {
         g.add(box(w, 0.42 - bottom + 0.48, 0.06, M.steel, cx, (bottom + 0.9) / 2, z, { cast: true }));     // below windows
         g.add(box(w, H - 2.05, 0.06, M.steel, cx, (2.05 + H) / 2, z));                                       // above windows
-        // window: black frame + glass, a pillar at each end
-        g.add(box(w - 0.2, 1.12, 0.02, M.glass, cx, 1.48, z));
-        g.add(box(w - 0.12, 0.08, 0.07, M.black, cx, 0.92, z), box(w - 0.12, 0.08, 0.07, M.black, cx, 2.03, z));
-        g.add(box(0.1, 1.19, 0.07, M.steel, a + 0.05, 1.48, z), box(0.1, 1.19, 0.07, M.steel, b - 0.05, 1.48, z));
+        // window: black frame + glass. Beside each door a solid panel is the pocket the open leaf slides over,
+        // so an open door never shows through the glass.
+        const pa = a > -L / 2 + 0.01 ? DW / 2 : 0.1, pb = b < L / 2 - 0.01 ? DW / 2 : 0.1, g0 = a + pa, g1 = b - pb;
+        if (pa > 0.1) g.add(box(pa, 1.19, 0.06, M.steel, a + pa / 2, 1.48, z));
+        if (pb > 0.1) g.add(box(pb, 1.19, 0.06, M.steel, b - pb / 2, 1.48, z));
+        if (g1 - g0 > 0.25) {
+          g.add(box(g1 - g0, 1.12, 0.02, M.glass, (g0 + g1) / 2, 1.48, z));
+          g.add(box(g1 - g0 + 0.08, 0.08, 0.07, M.black, (g0 + g1) / 2, 0.92, z), box(g1 - g0 + 0.08, 0.08, 0.07, M.black, (g0 + g1) / 2, 2.03, z));
+          g.add(box(0.1, 1.19, 0.07, M.steel, g0 - 0.05, 1.48, z), box(0.1, 1.19, 0.07, M.steel, g1 + 0.05, 1.48, z));
+        } else g.add(box(g1 - g0 + 0.2, 1.19, 0.06, M.steel, (g0 + g1) / 2, 1.48, z));
       } else {
         g.add(box(w + 0.02, H - DH, 0.06, M.steel, cx, (DH + H) / 2, z));                                   // header over the door
         g.add(box(w, -bottom, 0.06, M.steel, cx, bottom / 2, z));                                             // step below the sill
@@ -164,7 +170,7 @@ export const doorX = (t, i, j) => t.position.x + t.userData.cars[i].position.x +
 // open/close the doors on one side (s = -1 or +1 along z, in the train's own space)
 export function doors(t, s, open, sec = 1.6) {
   const leaves = t.userData.cars.flatMap(c => c.userData.leaves).filter(l => l.userData.side === s);
-  return tween(sec, k => leaves.forEach(l => { const u = l.userData; l.position.x = u.x0 + u.k * (open ? k : 1 - k) * (DW / 2 - 0.04); l.position.z = u.side * (CAR.W / 2 - 0.01 - (open ? Math.min(1, k * 4) : Math.min(1, (1 - k) * 4)) * 0.0); }), ease);
+  return tween(sec, k => leaves.forEach(l => { const u = l.userData; l.position.x = u.x0 + u.k * (open ? k : 1 - k) * (DW / 2 - 0.04); l.position.z = u.side * (CAR.W / 2 - 0.01 + (open ? Math.min(1, k * 4) : Math.min(1, (1 - k) * 4)) * 0.08); }), ease);   // out of the wall plane first, then along the outside of the pocket
 }
 // realistic stopping: constant deceleration from speed v0 so it stops exactly at x1
 export function arrive(t, x1, sec = 6) {
