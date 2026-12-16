@@ -41,7 +41,7 @@ const SAY = { map: ['How about Herald Square? It is near 34th Street.', 'Sounds 
       if (m[0] !== 'Reconnecting…' || m[1] !== 'mic') errs.push('reconnecting ui ' + m);
       await p.evaluate(() => window.__o.onStatus('live')); sess = 1;
     }
-    if (seen[d] === 4) {
+    if (seen[d] === 4 || seen[d] === 40) {   // again later: lines said while an announcement plays are not heard
       const lines = d.startsWith('getOff_') ? (d === 'getOff_s34' ? ['This is Herald Square. Get off now!', 'Yes, get off.'] : ['Stay on, not yet.', 'Okay, stay.']) : SAY[d];
       if (lines) { await turn('A', lines[0]); await p.waitForTimeout(150); await turn('B', lines[1]); await p.waitForTimeout(300); }
     }

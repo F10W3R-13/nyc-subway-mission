@@ -457,7 +457,8 @@ $('kbin').addEventListener('keydown', e => {
 let paN = 0;
 function announce(text, sec = 4.5) {
   G.lastPA = text; const shown = opt.paText || !soundOn, n = ++paN; $('pat').textContent = shown ? text : 'Announcement…'; $('pa').classList.toggle('listen', !shown); vis('pa', true); talk.muted = true;
-  const said = Promise.resolve(speak(text)).then(d => d || 0);
+  // a clip that never decodes or plays must not leave the microphone deaf: 15 s at most
+  const said = Promise.race([Promise.resolve(speak(text)).then(d => d || 0), wait(15).then(() => 0)]);
   said.then(d => wait(Math.max(sec, d + 0.3))).then(() => { if (n === paN) { vis('pa', false); talk.muted = false; } });
   return wait(sec);
 }
@@ -1285,7 +1286,7 @@ function begin(mode) {
 }
 
 // =================== start ===================
-window.__say = say; window.__dbg = { GD, mapPts: () => mapPts(), THREE, active, BUN, bundle, heraldSc, ride, camera, show, setShot, HU, hallScene, get station() { return (BUN.s57 || bundle('s57')).sc; }, get SU() { return (BUN.s57 || bundle('s57')).U; }, underground: (k, on) => { const B = bundle(k || 's57'); underground(B.sc, B.ST, on); } }; window.__state = () => ({ stage: document.body.dataset.stage, decision: G.decision && G.decision.id, rideLast: !!G.rideLast, level: LV, min: G.min, wrong: G.wrong, done: !!window.__done, turns: talk.turns.length });
+window.__say = say; window.__dbg = { GD, mapPts: () => mapPts(), THREE, active, BUN, bundle, heraldSc, ride, camera, show, setShot, HU, hallScene, get station() { return (BUN.s57 || bundle('s57')).sc; }, get SU() { return (BUN.s57 || bundle('s57')).U; }, underground: (k, on) => { const B = bundle(k || 's57'); underground(B.sc, B.ST, on); } }; window.__state = () => ({ stage: document.body.dataset.stage, decision: G.decision && G.decision.id, rideLast: !!G.rideLast, level: LV, min: G.min, wrong: G.wrong, done: !!window.__done, turns: talk.turns.length, muted: !!talk.muted });
 (async () => {
   await document.fonts.ready;
   start();
