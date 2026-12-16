@@ -6,8 +6,12 @@
 // answer 200 {fallback:true} and the browser uses its own rules. Student words are never logged.
 const { gate, clean, okWho, cleanTurns, wordShare, callLLM, errCode } = require("./_ai");
 
-const CFG = { timeoutMs: 8000 }; // tests shorten this
-const MODEL = () => process.env.DIRECTOR_MODEL || "deepseek-v4.1-flash";
+const CFG = { timeoutMs: 8000, backupAfterMs: 3500 }; // tests shorten this
+// Main judge: DeepSeek V4 Pro with thinking off. Measured 12-17 on 10 tricky talks: 10/10 right, 2.4-3.4 s each.
+// V4.1 Flash also got 10/10 with thinking off but sometimes took 14 s; with thinking on, 10/10 at 2-16 s.
+// If the main judge has not answered after backupAfterMs, the backup (Flash) is asked too, and the first valid answer wins.
+const MODEL = () => process.env.DIRECTOR_MAIN || "deepseek-v4-pro";
+const BACKUP = () => process.env.DIRECTOR_BACKUP || "deepseek-v4.1-flash";
 const ID = /^[A-Za-z0-9_]{1,24}$/;
 const LIMITS = { options: 6, events: 4, turns: 14, turnChars: 300 };
 
@@ -86,7 +90,15 @@ module.exports = async (req, res) => {
   if (r.error) return res.status(400).json({ error: r.error });
   if (!r.turns.length) return res.status(200).json({ choice: null, proposer: null, agreed: false, event: null, hint: null });
   try {
-    const out = await callLLM({ model: MODEL(), system: SYSTEM, prompt: buildPrompt(r), temperature: 0.2, maxTokens: 600, timeoutMs: CFG.timeoutMs, fetchImpl: module.exports._fetch });
+    const t0 = Date.now(), prompt = buildPrompt(r);
+    const ask = (model, ms) => callLLM({ model, system: SYSTEM, prompt, temperature: 0.2, maxTokens: 600, timeoutMs: ms, effort: "none", fetchImpl: module.exports._fetch });
+    const main = ask(MODEL(), CFG.timeoutMs);
+    const backup = new Promise((res2, rej) => {
+      const go = () => ask(BACKUP(), Math.max(1000, CFG.timeoutMs - (Date.now() - t0))).then(res2, rej);
+      const timer = setTimeout(go, CFG.backupAfterMs);
+      main.then(() => clearTimeout(timer), () => { clearTimeout(timer); go(); });   // main failed: ask the backup now
+    });
+    const out = await Promise.any([main, backup]).catch(e => { throw (e.errors && e.errors[0]) || e; });
     res.status(200).json(validate(out, r));
   } catch (e) {
     console.error("scene", errCode(e));

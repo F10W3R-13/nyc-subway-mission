@@ -1165,11 +1165,13 @@ function startReport() {
   const payload = { code: CODE(), level: LV, mission: { id: MISSION.id, goal: MISSION.goal }, names: talk.names, turns: talk.turns.map(t => ({ who: t.who, text: t.text, t: t.t })),
     steps: [...new Set(G.steps.map(x => x.n))].map(n => [...G.steps].reverse().find(x => x.n === n)).filter(Boolean).slice(0, 12),
     legs: G.legs.slice(0, 12).map(l => ({ text: l.text, ok: !!l.ok, cost: l.cost || 0 })), events: G.events, seconds: G.seconds || 0 };
+  G.repAt = performance.now();
   return (G.rep = askReport(payload, CODE() ? {} : { fetch: async () => ({ ok: false }) }));
 }
 $('full').onclick = async () => {
-  $('repin').innerHTML = '<h2>Writing your feedback…</h2><p class="sub">The coach is reading what you said.</p>'; vis('result', false); vis('report', true);
-  const rep = await (G.rep || startReport());
+  $('repin').innerHTML = '<h2>Writing your feedback…</h2><p class="sub">The coach is reading everything you said. This can take a minute. <b id="repT"></b></p>'; vis('result', false); vis('report', true);
+  const t0 = G.repAt || performance.now(), tick = setInterval(() => { const e = $('repT'); if (e) e.textContent = Math.round((performance.now() - t0) / 1000) + ' s'; }, 1000);
+  const rep = await (G.rep || startReport()).finally(() => clearInterval(tick));
   const pl = w => { const p = rep.players[w] || { good: [], next: {} }; return `<section class="${w.toLowerCase()}"><h3><i></i>${esc(nm(w))}</h3><h5>What went well</h5><ul>${(p.good || []).map(g => `<li>${esc(g)}</li>`).join('')}</ul><h5>Try next time</h5><p>${esc((p.next && p.next.text) || '')}</p>${p.next && p.next.example ? `<p><q>“${esc(p.next.example)}”</q></p>` : ''}${p.next && p.next.ko ? `<p class="ko">${esc(p.next.ko)}</p>` : ''}</section>`; };
   const scenes = []; for (const t of talk.turns) { const title = (D[t.scene] && D[t.scene].title) || ''; if (!scenes.length || scenes[scenes.length - 1].title !== title) scenes.push({ title, turns: [] }); scenes[scenes.length - 1].turns.push(t); }
   $('repin').innerHTML = `<h2>${esc(rep.headline)}</h2><p class="sub">${esc(rep.teamwork || '')}${rep.fallback ? ' · quick feedback (the AI coach is offline)' : ''}</p>

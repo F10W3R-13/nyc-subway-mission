@@ -1,0 +1,6 @@
+{
+  "functions": {
+    "api/report.js": { "maxDuration": 240 },
+    "api/ai-health.js": { "maxDuration": 240 }
+  }
+}

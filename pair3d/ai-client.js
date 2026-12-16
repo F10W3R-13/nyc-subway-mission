@@ -251,7 +251,7 @@ export async function askDirector(payload, data, opts = {}) {
 // payload: the /api/report request body. Always resolves to a report.
 export async function askReport(payload, opts = {}) {
   const f = opts.fetch || globalThis.fetch.bind(globalThis);
-  const j = await post(opts.url || '/api/report', payload, opts.timeoutMs || 50000, f);
+  const j = await post(opts.url || '/api/report', payload, opts.timeoutMs || 220000, f);
   if (!j || !j.players || !j.headline) return fallbackReport(payload);
   return j;
 }

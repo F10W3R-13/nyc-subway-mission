@@ -3,8 +3,11 @@
 // If the LLM fails we still answer 200 with a plain report built from simple counts and phrase matches.
 const { gate, clean, norm, findQuote, okWho, cleanTurns, wordShare, callLLM, errCode } = require("./_ai");
 
-const CFG = { timeoutMs: 30000, retryMs: 14000 }; // tests shorten this. First try thinks a little (deeper feedback, ~15-20 s), the retry does not (~4 s).
-const MODEL = () => process.env.REPORT_MODEL || "deepseek-v4.1-flash";
+const CFG = { timeoutMs: 150000, retryMs: 45000 }; // tests shorten this
+// The report is the AI's main job, so it gets the strongest model and time to think: V4 Pro with high thinking
+// (~45 s for a short game, measured 12-17). If that fails, V4.1 Flash with a little thinking, then the rule report.
+const MODEL = () => process.env.REPORT_MAIN || "deepseek-v4-pro";
+const BACKUP = () => process.env.REPORT_BACKUP || "deepseek-v4.1-flash";
 const LIMITS = { turns: 120, turnChars: 300, totalChars: 20000 };
 // The mission's target phrases, with a loose matcher each.
 const PHRASES = [
@@ -175,10 +178,10 @@ module.exports = async (req, res) => {
   const q = readRequest(body);
   if (!q.turns.length) return res.status(200).json(fallbackReport(q));
   try {
-    const ask = (effort, timeoutMs) => callLLM({ model: MODEL(), system: SYSTEM, prompt: buildPrompt(q), temperature: 0.4, maxTokens: effort === "none" ? 1500 : 4000, timeoutMs, effort });
+    const ask = (model, effort, timeoutMs) => callLLM({ model, system: SYSTEM, prompt: buildPrompt(q), temperature: 0.4, maxTokens: 16000, timeoutMs, effort });
     let raw;
-    try { raw = await ask("low", CFG.timeoutMs); }
-    catch (e) { console.error("report", errCode(e), "retry"); raw = await ask("none", CFG.retryMs); }
+    try { raw = await ask(MODEL(), "high", CFG.timeoutMs); }
+    catch (e) { console.error("report", errCode(e), "retry"); raw = await ask(BACKUP(), "low", CFG.retryMs); }
     res.status(200).json(sanitize(raw, q));
   } catch (e) {
     console.error("report", errCode(e));
