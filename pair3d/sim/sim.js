@@ -31,9 +31,10 @@ const mapScene = buildMap();
 
 function stationScene(opts) {
   const sc = new THREE.Scene();
-  sc.background = canvasTex(4, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#2b3a66'); g.addColorStop(0.55, '#1d2547'); g.addColorStop(1, '#141a35'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
-  sc.add(new THREE.HemisphereLight(0xe8eeff, 0x50463c, 1.05));
-  const sun = new THREE.DirectionalLight(0xfff0d8, 2.2); sun.position.set(-14, 34, 26); sun.target.position.set(0, 2, -4);
+  // a clear afternoon: blue overhead, warm haze at the horizon, low sun from the left
+  sc.background = canvasTex(4, 512, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#6aaee6'); g.addColorStop(0.42, '#b2d8f0'); g.addColorStop(0.62, '#f6e3c4'); g.addColorStop(1, '#e9c9a2'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+  sc.add(new THREE.HemisphereLight(0xcfe4ff, 0x8a6f58, 0.75));
+  const sun = new THREE.DirectionalLight(0xffe2b8, 2.5); sun.position.set(-20, 30, 24); sun.target.position.set(0, 2, -4);
   sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 26, bottom: -18, near: 5, far: 90 });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3; sc.add(sun, sun.target);
   const st = buildStation(opts); sc.add(st);

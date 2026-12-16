@@ -2,7 +2,7 @@
 // LED route signs, and a real interior (benches, poles, ceiling lights, strip map) you can see and walk into.
 // Cars run along x; the floor of the car is at local y = 0 (platform height).
 import * as THREE from 'three';
-import { mat, metal, glow, box, cyl, canvasTex, font, drawBullet, HELV, instanced, bake } from './kit.js';
+import { mat, metal, glow, box, cyl, canvasTex, font, drawBullet, HELV, instanced, bake, speckle, poster } from './kit.js';
 import { tween, onTick, clock, ease } from './core.js';
 
 export const CAR = { L: 16, W: 2.7, H: 2.95, floor: 0, bottom: -0.42 };
@@ -10,11 +10,12 @@ const DOORS = [-5.9, -2.0, 2.0, 5.9];           // door centres along the car
 const DW = 1.34, DH = 2.0;                       // door opening
 
 const brushed = canvasTex(512, 64, (x, w, h) => {
-  x.fillStyle = '#c3c8cd'; x.fillRect(0, 0, w, h);
-  for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '60,66,74'},${0.04 + Math.random() * 0.06})`; x.fillRect(0, Math.random() * h, w, 1); }
-}, { repeat: [3, 6] });
+  x.fillStyle = '#dfe3e7'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '90,98,108'},${0.03 + Math.random() * 0.04})`; x.fillRect(0, Math.random() * h, w, 1); }
+}, { repeat: [2, 2] });
 const M = {
-  steel: new THREE.MeshStandardMaterial({ color: 0xd9dde2, map: brushed, metalness: 0.75, roughness: 0.32 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0xf2f4f6, map: brushed, metalness: 0.5, roughness: 0.34 }),
+  stripe: mat(0xf6c21a, { roughness: 0.4 }),
   steelDark: metal(0x8d939a, 0.4),
   black: mat(0x18191c, { roughness: 0.45 }),
   glass: new THREE.MeshStandardMaterial({ color: 0x1a2430, transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.2, depthWrite: false }),
@@ -25,7 +26,15 @@ const M = {
   pole: metal(0xeef0f2, 0.18),
   bogie: mat(0x2a2b2e, { roughness: 0.8 }),
   ceilLight: glow(0xfff4dc, 1.05),
+  floorIn: mat(0xffffff, { map: speckle('#4a4f58', [10, 2], 2400, 23, ['rgba(255,255,255,.14)', 'rgba(0,0,0,.12)', 'rgba(140,170,200,.12)']), roughness: 0.8 }),
+  warn: mat(0xf2c21a, { roughness: 0.6 }),
+  vent: mat(0x9aa0a6, { roughness: 0.5, metalness: 0.4 }),
+  seatPad: mat(0x6f95c6, { roughness: 0.5 }),
 };
+
+// ad cards above the windows: wide posters, shared by every car
+const adMats = [];
+const adMat = i => (adMats[i % 6] ||= new THREE.MeshStandardMaterial({ map: poster(i % 6, 320, 64), roughness: 0.6 }));
 
 function ledTex(route, dest, sub, w = 512, h = 128) {
   return canvasTex(w, h, (x, W, H) => {
@@ -63,6 +72,7 @@ function car(route, dest, sub, { cab = false, tail = false, stops } = {}) {
       if (t === 'wall') {
         g.add(box(w, 0.42 - bottom + 0.48, 0.06, M.steel, cx, (bottom + 0.9) / 2, z, { cast: true }));     // below windows
         g.add(box(w, H - 2.05, 0.06, M.steel, cx, (2.05 + H) / 2, z));                                       // above windows
+        g.add(box(w, 0.09, 0.075, M.stripe, cx, 0.78, z), box(w, 0.03, 0.075, M.steelDark, cx, 0.3, z));     // the line's colour as a belt, and a rub rail
         // window: black frame + glass. Beside each door a solid panel is the pocket the open leaf slides over,
         // so an open door never shows through the glass.
         const pa = a > -L / 2 + 0.01 ? DW / 2 : 0.1, pb = b < L / 2 - 0.01 ? DW / 2 : 0.1, g0 = a + pa, g1 = b - pb;
@@ -80,6 +90,9 @@ function car(route, dest, sub, { cab = false, tail = false, stops } = {}) {
       }
     }
   }
+  // a big route bullet at each end of the side, like a toy train
+  { const bt = canvasTex(128, 128, (x, w, h) => { x.clearRect(0, 0, w, h); drawBullet(x, w / 2, h / 2, w * 0.47, route); }), bm = new THREE.MeshBasicMaterial({ map: bt, transparent: true, toneMapped: false, color: 0xe6e6e6 });
+    for (const s of [-1, 1]) for (const e of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), bm); p.position.set(e * (L / 2 - 0.42), 1.5, s * (hw + 0.036)); p.rotation.y = s > 0 ? 0 : Math.PI; g.add(p); } }
   // roof and floor
   g.add(box(L, 0.1, W - 0.02, M.steel, 0, H + 0.02, 0));
   g.add(box(L - 0.4, 0.14, W - 0.5, M.steelDark, 0, H + 0.12, 0));
@@ -107,7 +120,9 @@ function car(route, dest, sub, { cab = false, tail = false, stops } = {}) {
   for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.31), new THREE.MeshBasicMaterial({ map: led, toneMapped: false })); p.position.set(0, 2.47, s * (hw + 0.035)); p.rotation.y = s > 0 ? 0 : Math.PI; g.add(p); }
   // --- interior ---
   const inner = new THREE.Group(); g.add(inner);
-  inner.add(box(L - 0.1, 0.02, W - 0.14, mat(0x777b80, { roughness: 0.95 }), 0, 0.01, 0, { cast: false }));
+  inner.add(box(L - 0.1, 0.02, W - 0.14, M.floorIn, 0, 0.01, 0, { cast: false }));
+  for (const d of DOORS) for (const s of [-1, 1]) inner.add(box(DW, 0.012, 0.16, M.warn, d, 0.026, s * (hw - 0.15), { cast: false }));   // yellow strip at each doorway
+  inner.add(box(L - 0.8, 0.03, 0.5, M.vent, 0, H - 0.09, 0, { cast: false }));                                                          // ceiling vent down the middle
   const ceil = box(L - 0.1, 0.06, W - 0.14, M.wallIn, 0, H - 0.05, 0, { cast: false }); inner.add(ceil);
   for (const s of [-1, 1]) { const strip = box(L - 0.6, 0.05, 0.22, M.ceilLight, 0, H - 0.1, s * 0.62, { cast: false }); inner.add(strip); }
   // inner lining over the steel, so the inside reads white, not brushed metal
@@ -117,6 +132,9 @@ function car(route, dest, sub, { cab = false, tail = false, stops } = {}) {
   for (const s of [-1, 1]) for (const [a, b] of benchX) {
     const w = b - a, cx = (a + b) / 2, z = s * (hw - 0.3);
     inner.add(box(w, 0.1, 0.48, M.seat, cx, 0.5, z, { r: 0.03 }), box(w, 0.55, 0.08, M.seat2, cx, 0.82, s * (hw - 0.08), { r: 0.03 }));
+    // seat places: a lighter pad each, and steel end panels with a rail, like the real benches
+    { const n = Math.max(1, Math.round(w / 0.5)), pw = w / n; for (let k = 0; k < n; k++) inner.add(box(pw - 0.07, 0.03, 0.36, M.seatPad, a + pw * (k + 0.5), 0.56, z + s * 0.02, { cast: false }), box(pw - 0.07, 0.36, 0.03, M.seatPad, a + pw * (k + 0.5), 0.84, s * (hw - 0.125), { cast: false })); }
+    if (w > 1) for (const ex of [a - 0.02, b + 0.02]) inner.add(box(0.03, 0.56, 0.5, M.steel, ex, 0.76, z, { cast: false }));
     inner.add(box(w, 0.45, 0.4, mat(0xb8bcc1, { roughness: 0.5 }), cx, 0.22, s * (hw - 0.26), { cast: false }));
   }
   // stainless poles at the doors and a ceiling grab rail
@@ -128,7 +146,7 @@ function car(route, dest, sub, { cab = false, tail = false, stops } = {}) {
   // ad cards above the windows and a strip map above each door
   const ads = [0xf2a541, 0x6cc3b9, 0xe86a5d, 0x8a7fd1, 0x9cc46a, 0xf3d36b];
   let ai = 0;
-  for (const s of [-1, 1]) for (const [a, b] of benchX) { const w = b - a; if (w < 1) continue; const ad = box(Math.min(1.6, w - 0.3), 0.32, 0.02, mat(ads[ai++ % ads.length], { roughness: 0.6 }), (a + b) / 2, 2.38, s * (hw - 0.05), { cast: false }); inner.add(ad); }
+  for (const s of [-1, 1]) for (const [a, b] of benchX) { const w = b - a; if (w < 1) continue; const ad = box(Math.min(1.6, w - 0.3), 0.32, 0.02, adMat(ai++), (a + b) / 2, 2.38, s * (hw - 0.05), { cast: false }); inner.add(ad); }
   const sm = stops ? stripMapTex(stops.list, stops.next) : null;
   g.userData.stripMats = [];
   if (sm) for (const s of [-1, 1]) for (const d of DOORS) { const mm = new THREE.MeshBasicMaterial({ map: sm, toneMapped: false }); const p = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.13), mm); p.position.set(d, 2.2, s * (hw - 0.06)); p.rotation.y = s > 0 ? Math.PI : 0; inner.add(p); g.userData.stripMats.push(mm); }
