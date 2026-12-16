@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { mat, metal, glow, box, cyl, canvasTex, font, drawBullet, sign, signRow, drawArrow, instanced, subwayTile, speckle, tactile, earth, rng, HELV, floorTiles, poster } from './kit.js';
 import { person } from './people.js';
+// a size that fits: long names (47–50 Sts–Rockefeller Ctr) shrink instead of running off the sign
+const fitFont = (x, t, s, max, w) => { font(x, s, w); while (s > 12 && x.measureText(t).width > max) font(x, (s -= 2), w); };
 import { paving, buildings, tree, lampPost, taxi, umbrella, mailbox, newsBox, trafficLight } from './street.js';
 
 // ---------- the layout (also used by the director for paths and shots) ----------
@@ -388,11 +390,11 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
     const gl = new THREE.Mesh(new THREE.SphereGeometry(0.26, 24, 16), glow(0x4dff8f, 1.35)); gl.position.set(st.top, SY + 2.42, z); ent.add(gl); globes.push(gl);
     const cap = cyl(0.12, 0.2, 0.08, M.green, 12); cap.position.set(st.top, SY + 2.15, z); ent.add(cap);
   }
-  const entSign = sign(900, 260, (x, w, h) => { font(x, 72); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(name, 36, 92); signRow(x, routes.map(b => ({ b })), 36, 190, 70); }, { scale: 1 / 430, frame: 0x1d5a37 });
+  const entSign = sign(900, 260, (x, w, h) => { fitFont(x, name, 72, w - 72); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(name, 36, 92); signRow(x, routes.map(b => ({ b })), 36, 190, 70); }, { scale: 1 / 430, frame: 0x1d5a37 });
   entSign.position.set(st.top - 2.3, SY + 1.5, z1 + 0.1); ent.add(entSign); for (const dx of [-0.85, 0.85]) ent.add(cyl(0.04, 0.04, 1.3, M.green, 10).translateX(st.top - 2.3 + dx).translateY(SY + 0.65).translateZ(z1 + 0.04));
   const pyl = new THREE.Group(); pyl.position.set(st.top + 1.3, SY, st.z - 2.3); add(pyl);   // behind the stairs as seen from the street camera, so it never hides the entrance
   pyl.add(box(0.9, 3.0, 0.26, M.black, 0, 1.5, 0, { r: 0.04 }));
-  const pt = canvasTex(256, 860, (x, w, h) => { x.fillStyle = '#111'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(0, 16, w, 8); x.beginPath(); x.fillStyle = '#4dff8f'; x.arc(w / 2, 100, 44, 0, 7); x.fill(); font(x, 40); x.fillStyle = '#fff'; x.textAlign = 'center'; const [na, nb] = name.split('–'); x.fillText(na, w / 2, 210); x.fillText(nb || '', w / 2, 256); routes.forEach((b, i) => drawBullet(x, w / 2, 340 + i * 92, 38, b)); x.textAlign = 'center'; font(x, 28, '600'); x.fillStyle = '#bbb'; x.fillText('Entrance', w / 2, 760); });
+  const pt = canvasTex(256, 860, (x, w, h) => { x.fillStyle = '#111'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(0, 16, w, 8); x.beginPath(); x.fillStyle = '#4dff8f'; x.arc(w / 2, 100, 44, 0, 7); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; const cut = name.lastIndexOf('–'), na = cut < 0 ? name : name.slice(0, cut), nb = cut < 0 ? '' : name.slice(cut + 1); fitFont(x, na, 40, w - 24); x.fillText(na, w / 2, 210); fitFont(x, nb, 40, w - 24); x.fillText(nb, w / 2, 256); routes.forEach((b, i) => drawBullet(x, w / 2, 340 + i * 92, 38, b)); x.textAlign = 'center'; font(x, 28, '600'); x.fillStyle = '#bbb'; x.fillText('Entrance', w / 2, 760); });
   const ptm = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 2.7), new THREE.MeshBasicMaterial({ map: pt, toneMapped: false, color: 0xdddddd })); ptm.position.set(0, 1.5, 0.135); pyl.add(ptm);
   hot.push({ key: 'ent', mesh: ent, label: '<b>Subway entrance</b> · green globes mean it is open all the time', shot: { pos: [st.top + 4.5, SY + 2.6, st.z + 5.5], look: [st.top - 1, SY + 1.4, st.z] } });
   hot.push({ key: 'pyl', mesh: pyl, label: 'Sign · <b>' + name + '</b> · ' + routes.join(' '), shot: { pos: [st.top + 1.3, SY + 1.9, st.z + 2.4], look: [st.top + 1.3, SY + 1.6, st.z - 2.3] } });
@@ -406,7 +408,7 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
   const back2 = []; for (let z = -1.1; z <= 1.1; z += 0.16) back2.push({ p: [-3, 0.55, z] }); e2.add(instanced(new THREE.BoxGeometry(0.035, 1.1, 0.035), M.green, back2));
   for (const z of [-1.1, 1.1]) { const gl = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 14), glow(0x4dff8f, 1.2)); gl.position.set(3, 2.3, z); e2.add(gl); const post = cyl(0.07, 0.09, 2.1, M.green, 12); post.position.set(3, 1.05, z); e2.add(post); }
   // the sign over the railing, like the ones on real street entrances: wide, bold, white on black in a green frame
-  const s2 = sign(1024, 256, (x, w, h) => { font(x, 96); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(other.label, 40, 92); signRow(x, other.routes.map(b => ({ b })), 40, 196, 78); font(x, 44, '600'); x.fillStyle = other.only ? '#ffd23f' : '#cfcfcf'; x.textAlign = 'right'; x.fillText(other.only || 'Entrance', w - 40, 196); }, { scale: 1 / 400, frame: 0x1d5a37 });
+  const s2 = sign(1024, 256, (x, w, h) => { fitFont(x, other.label, 96, w - 80); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(other.label, 40, 92); signRow(x, other.routes.map(b => ({ b })), 40, 196, 78); font(x, 44, '600'); x.fillStyle = other.only ? '#ffd23f' : '#cfcfcf'; x.textAlign = 'right'; x.fillText(other.only || 'Entrance', w - 40, 196); }, { scale: 1 / 400, frame: 0x1d5a37 });
   s2.position.set(0, 2.15, 1.18); e2.add(s2); for (const dx of [-1.1, 1.1]) e2.add(cyl(0.045, 0.045, 2.1, M.green, 10).translateX(dx).translateY(1.05).translateZ(1.14));
   hot.push({ key: 'e2', pin: s2, mesh: e2, label: 'Sign · <b>' + other.label + '</b> · ' + other.routes.join(' ') + (other.only ? ' · ' + other.only : ''), shot: { pos: [L.e2x, SY + 2.4, 6.4], look: [L.e2x, SY + 1.9, -1], fov: 22 } });
   // street furniture: lamp posts, a hydrant, a hot dog cart, a few trees in pits

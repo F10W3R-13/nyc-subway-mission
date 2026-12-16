@@ -180,6 +180,10 @@ function underground(scene, st, on) {
     for (const [w, d, x, z] of [[xb - xa, 0.3, 0, L.front - 0.17], [0.3, L.front - L.back + 2.3, xa + 0.15, (L.front + L.back - 2.3) / 2], [0.3, L.front - L.back + 2.3, xb - 0.15, (L.front + L.back - 2.3) / 2]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, (y0 + y1) / 2, z); u.skirt.add(b); }
   }
 
+  if (!u.cutWall) {   // the mezzanine's cut face, seen only from inside (one-sided): no sky behind the stairs from the turnstiles
+    u.cutWall = new THREE.Mesh(new THREE.PlaneGeometry(L.mx1 - L.mx0, L.mezzCeil - L.mezz), new THREE.MeshStandardMaterial({ color: 0xcbc5b8, roughness: 0.95 }));
+    u.cutWall.rotation.y = Math.PI; u.cutWall.position.set((L.mx0 + L.mx1) / 2, (L.mezz + L.mezzCeil) / 2, L.front - 0.02); st.add(u.cutWall);
+  }
   if (!u.under) { scene.updateMatrixWorld(true); const b = new THREE.Box3(); u.under = st.children.filter(o => !o.isLight && o !== u.skirt && (b.setFromObject(o), b.isEmpty() ? o.position.y < 8.5 : b.max.y < L.mezzCeil + 0.05)); }
   if (u.underOn === on) return; u.underOn = on;
   u.under.forEach(o => (o.visible = on)); u.skirt.visible = !on;
@@ -345,7 +349,7 @@ const uiScale = () => document.documentElement.style.setProperty('--s', (clamp(M
 // reads the real thing. "Go here" proposes that way, and the dock asks both players to confirm.
 const hintAfter = () => ({ off: 1e9, stuck: 45, often: 20 }[opt.hints] ?? 45);
 const GD = { d: null, pins: [], hover: null, menu: null, close: null, stuckAt: 1e9 };
-const bullets = s => s.split(' ').map(r => `<i class="bl${/\d/.test(r) ? ' red' : ''}">${r}</i>`).join('');
+const bullets = s => s.split(' ').map(r => { const c = ROUTES[r]; return `<i class="bl"${c ? ` style="background:${c.c};color:${c.k || '#fff'}"` : ''}>${r}</i>`; }).join('');   // each line's own colour
 const propose = (d, id) => { const o = d.options.find(x => x.id === id); if (!o) return; const who = nextSpeaker(talk.turns.filter(t => t.scene === d.id)); talk.ui.status({ who, label: o.label, choice: o.id, agreed: false, other: who === 'A' ? 'B' : 'A', manual: true }); };
 function guideOpen(d) {
   GD.d = d; GD.pins = []; GD.hover = GD.menu = null; GD.stuckAt = clock.t + hintAfter();
@@ -490,6 +494,7 @@ function announce(text, sec = 4.5) {
 async function ask(d, { until = null, look = true } = {}) {
   G.decision = d; G.canLook = look; trip(d.step); vis('dock', true); talk.ui.status(null); showTags(true); guideOpen(d); idleCaption();
   // the cue: it is your turn now. A beat of show, then the question settles at the top.
+  vis('obj', false);                       // the old question line must not peek out behind the cue
   $('cuet').textContent = d.guide || d.title; $('cue').classList.remove('pop'); void $('cue').offsetWidth; $('cue').classList.add('pop'); vis('cue', true); tone(784, 0, 0.16, 0.14); tone(1047, 0.14, 0.3, 0.14);
   wait(1.7).then(() => {
     vis('cue', false); if (G.decision !== d) return; objective(d);
@@ -877,7 +882,7 @@ async function phaseStairs(B, S, from) {
   const r = await ask(S.stairs); if (!ok()) return;
   const down = () => [walkPath(kA, pathDown(0.42, [-13.6, -1.4]), 1.5, { face: Math.PI }), wait(0.45).then(() => walkPath(kB, pathDown(-0.42, [-14.5, -1.55]), 1.5, { face: Math.PI }))];
   if (r.choice === 'uptown' || r.choice === 'other') {
-    leg(false, `Took the ${B.def.upName || 'Uptown & Queens'} stairs`, r, 4);
+    leg(false, `Took the ${(B.def.upName || 'Uptown & Queens').replace(/^To /, '')} stairs`, r, 4);
     const up = B.trains.upLc;
     gesture(kB, 'point', 1.2); await wait(0.5);
     const uA = walkPath(kA, [[-1.4, MZ, -9.9], [-3.0, MZ, -10.05], [-10.4, 0, -10.05], [-12.4, 0, -10.6]], 1.6, { face: Math.PI });
@@ -903,7 +908,7 @@ async function phaseStairs(B, S, from) {
     await back(); await wait(2.6); camTo(SHOT.platWide, 2.6);
     await Promise.all([sA, sB]); if (!ok()) return;
   } else {
-    leg(true, `Took the ${B.def.downName || 'Downtown & Brooklyn'} stairs`, r);
+    leg(true, `Took the ${(B.def.downName || 'Downtown & Brooklyn').replace(/^To /, '')} stairs`, r);
     gesture(kB, 'point', 1.2); await wait(0.6);
     const [sA, sB] = down();
     await wait(1.2); camVia(SHOT.stairDn, [[6.8, 7.4, 1.0], [6.2, 7.0, 6.6]], 3.2); await wait(3.3); camTo(SHOT.platWide, 2.6);   // back over the turnstiles and out of the cut, not through them
@@ -1127,7 +1132,7 @@ async function phaseHall(key) {
       const b = await dip(`${w.walk} minutes on foot`, 1.6); addMin(w.walk, true); cover = b; return 'walk';
     }
     if (w.ok && !closed) {
-      leg(true, `Followed the ${name} signs`, r); await wait(2.4); if (!ok()) return;
+      leg(true, `Followed the ${w.routes ? w.routes.join(' ') + ' train' : w.text} signs`, r); await wait(2.4); if (!ok()) return;
       const b = await dip('', 0.3); addMin(2); cover = b; return w.ride || null;
     }
     leg(false, closed ? 'Went to the shuttle: not running today' : `Followed the ${name} signs first`, r, 2);
@@ -1523,7 +1528,7 @@ async function phaseHallT(at, line, dir, waitRoute) {
       kA.position.set(-0.3, 0, 2.2); kB.position.set(0.7, 0, 2.5); kA.rotation.y = kB.rotation.y = Math.PI; setShot(SH.hallIn);
       await b(); if (!ok()) return; continue;
     }
-    leg(v[w.id], w.exit ? `Went up to the street at ${H.name}` : `Followed the ${name} signs`, r);
+    leg(v[w.id], w.exit ? `Went up to the street at ${H.name}` : `Followed the ${w.routes ? w.routes.join(' ') + ' train' : w.text} signs`, r);
     await wait(2.4); if (!ok()) return;
     const b = await dip('', 0.3); cover = b; if (!ok()) return;
     if (w.exit) { addMin(1); return phaseArrive(at, { at, line, dir }); }
@@ -1836,7 +1841,7 @@ function howGo(i) {
   const cards = [...$('how').querySelectorAll('.hc')]; howI = clamp(i, 0, cards.length - 1);
   cards.forEach((c, k) => c.classList.toggle('on', k === howI)); [...$('howDots').children].forEach((c, k) => c.classList.toggle('on', k === howI));
   $('howN').textContent = `${howI + 1} / ${cards.length}`; $('howH').textContent = cards[howI].querySelector(':scope > b').textContent;
-  $('howPrev').disabled = howI === 0; $('howNext').textContent = howI === cards.length - 1 ? 'Set up the game ›' : 'Next ›';
+  $('howPrev').disabled = howI === 0; $('howSkip').style.visibility = howI === cards.length - 1 ? 'hidden' : ''; $('howNext').textContent = howI === cards.length - 1 ? 'Set up the game ›' : 'Next ›';
 }
 $('howPrev').onclick = () => howGo(howI - 1); $('howNext').onclick = () => (howI === 3 ? goStep('names') : howGo(howI + 1));
 $('howSkip').onclick = () => goStep('names'); $('howBack').onclick = () => stepBy(-1);

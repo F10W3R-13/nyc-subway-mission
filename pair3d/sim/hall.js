@@ -9,11 +9,11 @@ export const HALL = { x0: -8, x1: 8, z0: -6.6, z1: 6.5, h: 3.6, side: -1.6 };
 const Z0 = HALL.z0;
 // where each slot opens: mouth = the spot just in front of it, deep = inside the passage (out of sight)
 const SLOT = [
-  { mouth: [-6.4, HALL.side], deep: [-12, HALL.side], sign: [-5.2, 2.6, 1.0], arrow: 'left' },
-  { mouth: [-4.7, Z0 + 1.6], deep: [-4.7, Z0 - 5], sign: [-4.3, 3.0, Z0 + 0.8], arrow: 'up' },
+  { mouth: [-6.4, HALL.side], deep: [-12, HALL.side], sign: [-5.6, 2.6, 1.0], arrow: 'left' },
+  { mouth: [-4.7, Z0 + 1.6], deep: [-4.7, Z0 - 5], sign: [-3.8, 3.0, Z0 + 0.8], arrow: 'up' },
   { mouth: [0.1, Z0 + 1.8], deep: [0.1, Z0 - 4.5], sign: [0.1, 3.0, Z0 + 1.0], arrow: 'up', stairs: true },
-  { mouth: [4.9, Z0 + 1.6], deep: [4.9, Z0 - 5], sign: [4.5, 3.0, Z0 + 0.8], arrow: 'up' },
-  { mouth: [6.4, HALL.side], deep: [12, HALL.side], sign: [5.2, 2.6, 1.0], arrow: 'right' },
+  { mouth: [4.9, Z0 + 1.6], deep: [4.9, Z0 - 5], sign: [3.8, 3.0, Z0 + 0.8], arrow: 'up' },
+  { mouth: [6.4, HALL.side], deep: [12, HALL.side], sign: [5.6, 2.6, 1.0], arrow: 'right' },
 ];
 export const SLOTS = {
   ts1: { seven: 0, shuttle: 1, exit: 2, nqrw: 3, ace: 4 },

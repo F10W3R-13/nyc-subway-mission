@@ -106,7 +106,8 @@ export function mapD(start, meet) {
   const walk = Object.fromEntries(Object.values(STATIONS).filter(s => !s.off).map(s => [s.key, exitWalk(s.key, M.at).m]));
   const best = Math.min(...Object.values(walk));
   const onMap = Object.values(STATIONS).filter(s => !s.off && s.mapName !== ''), nre = nameOptions(onMap, walk);
-  const opts = onMap.map(s => ({ id: s.key, label: s.name, keys: [s.name], re: nre[s.key], walk: walk[s.key], ok: walk[s.key] <= best + 2.5 }));
+  const same = n => onMap.filter(s => s.name === n).length > 1;   // five '23 St': say which one
+  const opts = onMap.map(s => ({ id: s.key, label: same(s.name) ? `${s.name} (${linesAt(s.key).flatMap(l => l.routes).join(' ')})` : s.name, keys: [s.name], re: nre[s.key], walk: walk[s.key], ok: walk[s.key] <= best + 2.5 }));
   return reg({
     id: `map_${start}_${meet}`, step: 1, title: 'Which station is closest to Emma?', guide: 'Find where Emma is. Plan a way there.', light: false,
     situation: `The players look at a paper subway map of Midtown Manhattan. They are at ${STATIONS[start].name}. Their friend Emma waits at ${M.addr}, the corner of ${M.corner}. They must pick the station to ride to. Stations closest to Emma: ${opts.filter(o => o.ok).map(o => o.label).join(', ')}.`,

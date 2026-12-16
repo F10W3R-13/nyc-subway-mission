@@ -163,7 +163,7 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 .screen { position: absolute; inset: 0; pointer-events: auto; display: grid; place-items: center; }
 .btn { border: 0; cursor: pointer; border-radius: 12px; padding: 13px 22px; font: 800 15px/1 Nunito, sans-serif; background: rgba(255,255,255,.1); color: #fff; }
 .btn:hover { filter: brightness(1.15); } .btn.go { background: var(--gold); color: #2b2100; box-shadow: 0 4px 0 #b78b12; } .btn[disabled] { opacity: .4; cursor: default; }
-.title { align-content: end; justify-items: start; padding: 0 0 9vh 7vw; background: linear-gradient(90deg, rgba(20,24,52,.9), rgba(20,24,52,.55) 34%, rgba(20,24,52,0) 60%); }
+.title { align-content: end; justify-items: start; padding: 0 0 9vh 7vw; background: linear-gradient(90deg, rgba(20,24,52,.92), rgba(20,24,52,.8) 30%, rgba(20,24,52,.35) 48%, rgba(20,24,52,0) 64%); }
 .title h1 { font: 700 74px/.95 Fredoka, sans-serif; letter-spacing: -1px; } .title h1 span { color: var(--gold); }
 .title p { margin: 16px 0 26px; max-width: 470px; font: 600 18px/1.5 Nunito, sans-serif; color: #d6dcf2; }
 .title .row { display: flex; gap: 10px; }
@@ -208,7 +208,7 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 .tut h2 { font-size: 34px; } .tut .hc { display: none; } .tut .hc.on { display: grid; grid-template-columns: 1.25fr 1fr; gap: 34px; align-items: center; margin-top: 22px; animation: pop .25s ease-out; }
 .tut .hc > b { display: none; } .tut .hc > span { font: 600 21px/1.55 Nunito, sans-serif; color: #dfe4f7; }
 .tut .pic { height: 330px; border-radius: 18px; background: rgba(0,0,0,.24); display: flex; align-items: center; justify-content: center; gap: 22px; padding: 18px; position: relative; overflow: hidden; }
-.tut .pic > * { zoom: 1.75; }
+.tut .pic > * { zoom: 1.75; } .tut .pic:has(.mini-dock) > * { zoom: 1.3; }
 .tut .pic:has(.mini-talk) { flex-direction: column; align-items: stretch; gap: 10px; padding: 0 40px; } .tut .pic:has(.mini-pins) { flex-direction: column; gap: 10px; }
 .tut footer #howBack { margin-right: auto; } .tut footer #howDots { margin-right: 14px; }
 #howDots { display: flex; gap: 7px; } #howDots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.2); cursor: pointer; } #howDots i.on { background: var(--gold); }
