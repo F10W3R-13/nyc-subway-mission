@@ -13,7 +13,7 @@ const CFG = { timeoutMs: 8000, jevMs: 4000 }; // tests shorten this
 // Policy (see merge): the LLM's choice stands; Jev fills in when the LLM fails or says "no choice" while Jev is sure,
 // and "agreed" needs both judges when both answered. The pair still confirms every move with Go.
 const MODEL = () => process.env.DIRECTOR_MAIN || "deepseek-v4.1-flash";
-const JEV_SURE = 0.8, JEV_NO = 0.2;   // Jev alone decides only above SURE (pick) and with agreement above SURE or below NO
+const JEV_SURE = 0.7;   // user's choice (12-17): Jev's pick is used when it is at least 70% sure; agreement also needs 70%
 const ID = /^[A-Za-z0-9_]{1,24}$/;
 const LIMITS = { options: 6, events: 4, turns: 14, turnChars: 300 };
 
@@ -107,9 +107,10 @@ module.exports = async (req, res) => {
     res.status(200).json({ fallback: true });
   }
 };
-// sure = a clear pick (or a clear "nothing yet") and a clear yes or no on agreement
+// sure = a pick (or "nothing yet") with at least JEV_SURE probability. The pick is what puts Go on screen;
+// the pair still confirms with Go, so agreement only matters in the demo.
 function jevSure(j) {
-  return !!j && j.confidence >= JEV_SURE && (!j.choice || j.agreedP >= JEV_SURE || j.agreedP <= JEV_NO);
+  return !!j && j.confidence >= JEV_SURE;
 }
 const fromJev = j => ({ choice: j.choice, proposer: j.choice ? j.proposer : null, agreed: !!j.choice && j.agreedP >= JEV_SURE, event: null, hint: null, judge: "jev" });
 // a: the LLM's validated answer (or null); j: Jev's {choice, confidence, agreedP} (or null)
