@@ -1,6 +1,6 @@
 // One-line tips for a first game: each control gets a small bubble beside it the first time it shows up.
 // A tip says how to use the control, never what to choose. One bubble at a time; it goes after a few seconds,
-// on a click, or when the pair uses that control. The Tips option decides when tips show:
+// or when the pair uses that control. Clicks go through it. The Tips option decides when tips show:
 // 'first' = until this browser has seen each one, 'always' = every game (a shared classroom PC), 'off'.
 import { clock, onTick } from './core.js';
 import { opt } from './options.js';
@@ -57,4 +57,3 @@ onTick(() => {
   el.style.setProperty('--ax', Math.max(14, Math.min(w - 14, (x0 + x1) / 2 - x)) + 'px');
   el.style.setProperty('--ay', Math.max(14, Math.min(h - 14, (y0 + y1) / 2 - y)) + 'px');
 });
-addEventListener('pointerdown', e => { if (T.on && e.target.closest && e.target.closest('#tipb')) hide(); }, true);

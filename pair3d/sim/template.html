@@ -98,7 +98,7 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 /* reading the place: a frame on what the pointer is on, and two actions beside it */
 .halo { position: absolute; pointer-events: none; }   /* the glow is drawn on the object itself (outline pass); this only carries the name */
 .halo::after { content: attr(data-name); position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 30px); padding: 4px 9px; border-radius: 7px; background: rgba(10,13,32,.86); color: #fff; font: 800 12.5px/1 Nunito, sans-serif; letter-spacing: .3px; white-space: nowrap; }
-.tip { position: absolute; left: 0; top: 0; display: flex; gap: 6px; padding: 6px; border-radius: 13px; background: rgba(20,25,52,.96); box-shadow: 0 14px 36px rgba(0,0,0,.5); pointer-events: auto; }
+.tip { position: absolute; z-index: 3; left: 0; top: 0; display: flex; gap: 6px; padding: 6px; border-radius: 13px; background: rgba(20,25,52,.96); box-shadow: 0 14px 36px rgba(0,0,0,.5); pointer-events: auto; }
 .tip button { border: 0; cursor: pointer; border-radius: 9px; padding: 10px 16px; font: 800 14px/1 Nunito, sans-serif; color: #e6ebff; background: rgba(255,255,255,.12); white-space: nowrap; } .tip button:hover { filter: brightness(1.2); } .tip button.go { background: var(--gold); color: #2b2100; }
 .closer { position: absolute; left: 50%; transform: translateX(-50%); top: 92px; padding: 9px 16px; border-radius: 999px; background: rgba(20,25,52,.9); font: 700 13.5px/1 Nunito, sans-serif; color: #dfe5ff; }
 .top, .dock, .phone, .strip, .pa, .doors, #toast, .hint, .card, .title > div, .report .in, .maptools { zoom: var(--s, 1); }
@@ -212,7 +212,7 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 .how nav #howNext { margin-left: auto; }
 #howDots { display: flex; gap: 6px; } #howDots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.2); cursor: pointer; } #howDots i.on { background: var(--gold); }
 /* first-game tips: a small bubble beside a control, pointing at it */
-#tipb { position: fixed; left: 0; top: 0; z-index: 5; max-width: 300px; padding: 9px 13px 10px; border-radius: 11px; background: #fff; color: #1b2142; font: 700 13.5px/1.35 Nunito, sans-serif; box-shadow: 0 10px 28px rgba(5,10,30,.4); pointer-events: auto; cursor: pointer; }
+#tipb { position: fixed; left: 0; top: 0; z-index: 2; max-width: 300px; padding: 9px 13px 10px; border-radius: 11px; background: #fff; color: #1b2142; font: 700 13.5px/1.35 Nunito, sans-serif; box-shadow: 0 10px 28px rgba(5,10,30,.4); pointer-events: none; }   /* never in the way of a click: menus and the dock draw over it */
 #tipb small { display: block; margin-bottom: 3px; font: 800 10.5px/1 Nunito, sans-serif; letter-spacing: .6px; text-transform: uppercase; color: #b78b12; }
 #tipb::after { content: ""; position: absolute; width: 12px; height: 12px; background: #fff; transform: rotate(45deg); }
 #tipb[data-side="below"]::after { top: -6px; left: calc(var(--ax) - 6px); } #tipb[data-side="above"]::after { bottom: -6px; left: calc(var(--ax) - 6px); }
@@ -253,6 +253,7 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 <div id="stage"></div>
 <div class="ui">
   <div class="pins" id="pins"></div>
+  <div id="tipb" data-vis="0" data-rise="0" data-side="below"><small>Tip</small><span id="tipt"></span></div>
   <div class="halo" id="halo" data-vis="0" data-rise="0"></div>
   <div class="tip" id="tip" data-vis="0" data-rise="6"></div>
   <div class="top" id="top" data-vis="0">
@@ -279,7 +280,6 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
   <div class="hint glass" id="hint" data-vis="0">Drag to move · right-drag to turn · scroll to zoom<br>Click a sign to read it · <b>L</b> to go back</div>
   <div class="badge" id="badge" data-vis="0"></div>
   <div id="toast" class="glass"></div>
-  <div id="tipb" data-vis="0" data-rise="0" data-side="below"><small>Tip</small><span id="tipt"></span></div>
   <div class="dock" id="dock" data-vis="0">
     <div class="mic" id="mic"><i></i><b id="micT">Listening</b><u><s id="lvl"></s></u></div>
     <div class="pl"><div class="a" id="pla"><i></i><span id="na">Minji</span></div><div class="b" id="plb"><i></i><span id="nb">Junho</span></div></div>

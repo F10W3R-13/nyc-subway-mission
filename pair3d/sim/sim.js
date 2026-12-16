@@ -342,10 +342,9 @@ function guideOpen(d) {
   $('pins').innerHTML = GD.pins.map(p => `<i class="pin ${p.opt ? 'go' : 'look'}">${p.opt ? PIN_GO : PIN_LOOK}</i>`).join('');
   GD.pins.forEach((p, i) => (p.el = $('pins').children[i]));
   flashPins(0.6);
-  // first game: point at a marker of each kind. The leftmost one on screen, so the tip never singles out the right way
+  // first game: point at the leftmost marker on screen, so the tip never singles out the right way
   const pinAt = kind => () => { if (GD.d !== d || mapOpen || GD.close) return null; const els = GD.pins.filter(p => p.el && p.el.classList.contains(kind) && p.el.style.display !== 'none').map(p => p.el.getBoundingClientRect()).filter(r => r.width); if (!els.length) return null; const r = els.sort((a, b) => a.left - b.left)[0]; return [r.left, r.top, r.right, r.bottom]; };
-  if (GD.pins.some(p => !p.opt)) tip('look', 'Magnifier: something to read. Click it to look closer, click again to step back.', pinAt('look'), 'below', { still: () => GD.d === d });
-  if (GD.pins.some(p => p.opt)) tip('go', 'Gold arrow: a way you could go. Click it to suggest going there.', pinAt('go'), 'below', { still: () => GD.d === d });
+  if (GD.pins.length) tip('pins', 'Magnifier: something to read. Click it to look closer. Gold arrow: a way to go. Click it to suggest it.', pinAt('pin'), 'below', { still: () => GD.d === d, sec: 9 });
 }
 const PIN_LOOK = '<svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="4.3" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M9.8 9.8 14 14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>';
 const PIN_GO = '<svg viewBox="0 0 16 16"><path d="M8 13 2.5 6.5h3.5V2.5h4v4h3.5z" fill="#2b2100"/></svg>';
@@ -362,7 +361,7 @@ function camSafe(s, sec) {
 }
 async function lookCloser(p) {
   const d = GD.d, back = { ...cam.shot, pos: cam.pos.toArray(), look: cam.look.toArray(), fov: cam.fov }; menuClose(); if (!d) return;
-  GD.close = { back }; vis('closer', true); tipDone('look');
+  GD.close = { back }; vis('closer', true); tipDone('pins');
   await camSafe({ ...p.h.shot, fov: p.h.shot.fov ?? 30 }, 0.8);
 }
 async function lookBack() { const c = GD.close; if (!c) return; GD.close = null; vis('closer', false); if (GD.d) { await camSafe(c.back, 0.7); flashPins(); } }
@@ -402,7 +401,7 @@ addEventListener('pointerup', e => {
   GD.menu = p;
   $('tip').innerHTML = `<button type="button" class="go" id="tipGo">${goWord(p.h.key)}</button><button type="button" id="tipLook">Look closer</button>`;
   $('tipLook').onclick = () => (explore.on ? (menuClose(), focusHotspot(p.h)) : lookCloser(p));
-  $('tipGo').onclick = () => { const d = GD.d; menuClose(); tipDone('go'); if (d) propose(d, p.opt); };
+  $('tipGo').onclick = () => { const d = GD.d; menuClose(); tipDone('pins'); if (d) propose(d, p.opt); };
   vis('tip', true);
 });
 document.addEventListener('pointerleave', () => (ptr.on = false));
