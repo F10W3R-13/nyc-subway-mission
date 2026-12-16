@@ -132,6 +132,18 @@ export function drawMap(folds = 4) {
   x.beginPath(); x.arc(1500, 1386, 7.5, 0, Math.PI * 2); x.fill(); x.fillText('Local trains only', 1528, 1387);
   font('600', 17); x.fillStyle = '#6f6a5a'; x.fillText('Express trains skip ● stops.', 1486, 1440); x.restore();
   x.fillStyle = '#1a1a1a'; x.fillRect(1352, 150, 400, 104); font('700', 31); x.fillStyle = '#fff'; x.textAlign = 'left'; x.fillText('New York City Subway', 1370, 188); font('600', 21); x.fillText('Midtown Manhattan', 1372, 228);
+  // compass rose: up is north (uptown), down is south (downtown); only directions, no hint at any line or station
+  { const cx = 1600, cy = 975, R = 64, r = 16;
+    x.save(); x.translate(cx, cy);
+    x.beginPath(); x.arc(0, 0, R + 18, 0, Math.PI * 2); x.fillStyle = 'rgba(255,253,245,.92)'; x.fill(); x.lineWidth = 2.5; x.strokeStyle = '#1a1a1a'; x.stroke();
+    const q = r * 0.75, star = [[0, -R], [q, -q], [R, 0], [q, q], [0, R], [-q, q], [-R, 0], [-q, -q]];   // one 4-point star, no overlapping arms
+    x.beginPath(); star.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py))); x.closePath();
+    x.fillStyle = '#fffdf5'; x.fill(); x.lineWidth = 2.5; x.lineJoin = 'round'; x.strokeStyle = '#1a1a1a'; x.stroke();
+    x.beginPath(); x.moveTo(0, -R); x.lineTo(q, -q); x.lineTo(0, 0); x.lineTo(-q, -q); x.closePath(); x.fillStyle = '#1a1a1a'; x.fill();   // north point solid
+    x.beginPath(); x.arc(0, 0, 4, 0, Math.PI * 2); x.fillStyle = '#1a1a1a'; x.fill();
+    font('800', 26); x.fillStyle = '#1a1a1a'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('N', 0, -R - 38); x.fillText('S', 0, R + 38); x.fillText('E', R + 38, 0); x.fillText('W', -R - 40, 0);
+    x.restore(); x.textBaseline = 'alphabetic'; }
   // fold creases: faint shading at each panel edge
   for (let k = 1; k < folds; k++) {
     const fx = (MAP_W / folds) * k, g = x.createLinearGradient(fx - 26, 0, fx + 26, 0);
