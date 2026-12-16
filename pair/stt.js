@@ -43,8 +43,8 @@ registerProcessor("pcm16", Pcm16);`;
     return j.token;
   }
 
-  async function mic() {
-    return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  async function mic(deviceId) {
+    return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
   }
 
   function turnOf(m) {

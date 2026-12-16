@@ -13,6 +13,17 @@ export const MISSION = {
   address: '350 5th Ave', corner: '5 Av & W 34 St', from: '57 St–7 Av',
 };
 
+// ---------- levels: distance, changes and surprises grow together ----------
+// budget = minutes a good trip takes; the start time is set from it and the Time pressure option.
+export const LEVELS = [
+  { n: 1, from: 'Times Sq–42 St', title: 'One stop', blurb: 'Times Sq to Herald Sq. One stop, no change, no surprises.', budget: 10 },
+  { n: 2, from: '57 St–7 Av', title: 'Express or local', blurb: '57 St to Herald Sq. Pick the express or the local, and watch the clock.', budget: 15 },
+  { n: 3, from: '50 St', title: 'One change', blurb: 'The 1 train from 50 St does not stop at Herald Sq. Change trains at Times Sq.', budget: 18 },
+  { n: 4, from: 'Lexington Av–59 St', title: 'Across town', blurb: 'From the East Side: two changes, and a surprise on the train.', budget: 23 },
+  { n: 5, from: '51 St', title: 'Rush hour', blurb: 'Two changes, surprises every time, and Emma may move.', budget: 24 },
+];
+export const SLACK = { relaxed: 12, normal: 5, tight: 1 };
+
 export const D = {
   map: {
     id: 'map', step: 1, title: 'Which station is closest to Emma?', light: false,

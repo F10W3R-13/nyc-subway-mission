@@ -10,7 +10,7 @@ import { person, animate, walkPath, turnTo, gesture, WALKING } from './people.js
 import { box, mat, glow, canvasTex, font, rng, instanced, drawBullet } from './kit.js';
 import { active } from './core.js';
 import { st } from './papermap.js';
-import { STOPS, MISSION, D, EMMA } from './mission.js';
+import { STOPS, MISSION, D, EMMA, LEVELS, SLACK } from './mission.js';
 import { opt, onOption, setOption, drawOptions } from './options.js';
 import { PA_AUDIO } from './pa-audio.js';
 import { nextSpeaker } from './director.js';
@@ -220,6 +220,9 @@ function objective(d) {
   $('objt').textContent = d.guide || d.title; vis('obj', true);
 }
 // the game clock: every leg of the trip and every wrong turn costs minutes
+// the level and the Time pressure option set the start: a good trip's minutes plus some spare before 3:00
+const curLevel = () => LEVELS[Math.min(LEVELS.length, Math.max(1, opt.level || 2)) - 1];
+const startMin = () => MISSION.dueMin - curLevel().budget - (SLACK[opt.time] ?? SLACK.normal);
 function addMin(n, penalty = false) {
   const a = G.min; G.min += n;
   if (penalty) { $('time').classList.add('bump'); wait(1.6).then(() => $('time').classList.remove('bump')); }
@@ -242,7 +245,8 @@ onTick(() => { if (clock.t > phoneHide) { phoneHide = 1e9; showPhone(false); } }
 // captions and what the director understood
 talk.ui.caption = (who, text, final) => {
   $('pla').classList.toggle('on', who === 'A'); $('plb').classList.toggle('on', who === 'B');
-  $('cap').innerHTML = (who ? `<small class="${who.toLowerCase()}">${esc(nm(who))}</small>` : '') + `<span class="${final ? '' : 'live'}">${esc(text)}</span>`;
+  const words = opt.myWords || talk.mode === 'keys' ? esc(text) : '<i class="talking">talking…</i>';   // option off: who is talking, not the words
+  $('cap').innerHTML = (who ? `<small class="${who.toLowerCase()}">${esc(nm(who))}</small>` : '') + `<span class="${final ? '' : 'live'}">${words}</span>`;
   const k = who === 'A' ? kidA() : who === 'B' ? kidB() : null; if (k && final) gesture(k, 'talk', 1.4);
   if (final && who) guideHeard(who, text);
 };
@@ -577,7 +581,7 @@ async function run() {
   setExplore(false); toggleMap(false);
   ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'strip', 'cue', 'watch', 'doors', 'title', 'setup', 'result', 'report'].forEach(k => vis(k, false));
   $('wipe').style.opacity = 0; $('dip').style.opacity = 0; $('dwl').style.display = $('dwr').style.display = 'none';
-  Object.assign(G, { min: MISSION.startMin, legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: 'Q', decision: null, playing: true, t0: clock.t, lastPA: '' }); guideClose(); stripHide();
+  Object.assign(G, { min: startMin(), legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: 'Q', decision: null, playing: true, t0: clock.t, lastPA: '' }); guideClose(); stripHide();
   INK.strokes.length = 0; INK.redraw(); INK.zoomReset(); phonePin = false; showPhone(false); resetTalk(); $('msgs').innerHTML = ''; $('time').textContent = fmt(G.min); $('phonet').textContent = fmt(G.min).replace(/ [AP]M/, ''); idleCaption(); setKbWho('A');
   $('na').textContent = nm('A'); $('nb').textContent = nm('B');
   // reset actors
@@ -902,15 +906,45 @@ function toTitle() {
 let inputMode = 'keys';
 function setMode(m) {
   inputMode = m; $('mMic').classList.toggle('on', m === 'mic'); $('mKeys').classList.toggle('on', m === 'keys');
+  $('micRow').style.display = m === 'mic' ? 'flex' : 'none'; if (m === 'mic') listMics(); else micTestStop(); drawLevels();
   $('codeRow').style.display = 'flex'; $('snote').className = 'note';
   $('snote').innerHTML = m === 'mic' ? 'The game listens to both of you through one microphone. Enter your <b>class code</b>, then you will each say hello.' : 'Type each line and press Enter. Tab switches the speaker. With a <b>class code</b> the AI director reads your talk; without one the game uses simple rules.';
 }
 $('mMic').onclick = () => setMode('mic'); $('mKeys').onclick = () => setMode('keys');
+function drawLevels() {
+  $('lvSeg').innerHTML = LEVELS.map(l => `<button type="button" data-l="${l.n}" class="${opt.level === l.n ? 'on' : ''}" title="${esc(l.title)}">${l.n}</button>`).join('');
+  $('lvSeg').querySelectorAll('button').forEach(b => (b.onclick = () => { setOption('level', +b.dataset.l); drawLevels(); }));
+  const l = curLevel(); $('lvNote').innerHTML = `<b>${esc(l.title)}</b> · ${esc(l.blurb)}`;
+}
+// microphone: pick a device and see the level move before the trip starts
+const micTest = { stream: null, raf: 0 };
+async function listMics() {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default');
+    const cur = $('micSel').value;
+    $('micSel').innerHTML = '<option value="">Default microphone</option>' + devs.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Microphone ' + (i + 1))}</option>`).join('');
+    if (devs.some(d => d.deviceId === cur)) $('micSel').value = cur;
+  } catch {}
+}
+function micTestStop() { cancelAnimationFrame(micTest.raf); if (micTest.stream) micTest.stream.getTracks().forEach(t => t.stop()); micTest.stream = null; $('micLv').style.width = '0'; $('micTest').textContent = 'Test'; }
+async function micTestStart() {
+  micTestStop();
+  try {
+    const s = micTest.stream = await window.STT.mic($('micSel').value); await listMics();
+    const c = new AudioContext(), an = c.createAnalyser(); an.fftSize = 512; c.createMediaStreamSource(s).connect(an); const buf = new Float32Array(an.fftSize);
+    $('micTest').textContent = 'Stop'; $('snote').className = 'note'; $('snote').innerHTML = 'Say something. The green bar should move when you talk.';
+    const loop = () => { if (micTest.stream !== s) { c.close(); return; } an.getFloatTimeDomainData(buf); let x = 0; for (const v of buf) x += v * v; $('micLv').style.width = Math.min(100, Math.sqrt(x / buf.length) * 600) + '%'; micTest.raf = requestAnimationFrame(loop); };
+    loop();
+  } catch { micTestStop(); $('snote').className = 'note err'; $('snote').textContent = 'This microphone could not start. Allow it in the browser, or pick another one.'; }
+}
+$('micTest').onclick = () => (micTest.stream ? micTestStop() : micTestStart());
+$('micSel').onchange = () => { if (micTest.stream) micTestStart(); };
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listMics);
 $('tstart').onclick = () => { vis('title', false); setMode(inputMode); vis('setup', true); };
 $('tdemo').onclick = () => begin('demo');
 $('topt').onclick = () => { drawOptions($('olist')); vis('title', false); vis('options', true); };
 $('oback').onclick = () => { vis('options', false); vis('title', true); };
-$('sback').onclick = () => { vis('setup', false); vis('title', true); };
+$('sback').onclick = () => { micTestStop(); vis('setup', false); vis('title', true); };
 $('sgo').onclick = async () => {
   talk.names.A = $('inA').value.trim() || 'Minji'; talk.names.B = $('inB').value.trim() || 'Junho';
   if (inputMode === 'mic') {
@@ -918,7 +952,7 @@ $('sgo').onclick = async () => {
     try {
       if (!CODE()) throw new Error('code');
       note.className = 'note'; note.innerHTML = 'Starting the microphone…';
-      await startMic(CODE());
+      micTestStop(); await startMic(CODE(), $('micSel').value);
       const again = w => why => { note.innerHTML = why === 'same' ? `That sounded like ${esc(nm(w === 'A' ? 'B' : 'A'))}. <b>${esc(nm(w))}</b>, please say it again: “Hi, I’m ${esc(nm(w))}. Nice to meet you.”` : `A little longer, please. <b>${esc(nm(w))}</b>, say: “Hi, I’m ${esc(nm(w))}. Nice to meet you.”`; };
       note.innerHTML = `<b>${esc(nm('A'))}</b>, say: “Hi, I’m ${esc(nm('A'))}. Nice to meet you.”`; await hearPlayer('A', again('A'));
       note.innerHTML = `Got it. <b>${esc(nm('B'))}</b>, say: “Hi, I’m ${esc(nm('B'))}. Nice to meet you.”`; await hearPlayer('B', again('B'));
@@ -929,7 +963,7 @@ $('sgo').onclick = async () => {
     }
     $('sgo').disabled = false;
   }
-  begin(inputMode);
+  micTestStop(); begin(inputMode);
 };
 function begin(mode) {
   talk.mode = mode; talk.auto = Q.has('agree'); queueMicrotask(nameTags); if (mode === 'demo') { talk.names.A = 'Minji'; talk.names.B = 'Junho'; talk.demo = Q.get('demo') || 'oops'; }

@@ -32,10 +32,10 @@ export function resetTalk() { talk.turns.length = 0; talk.t0 = clock.t; talk.las
 // (voice check), and swapPlayers() flips the two if the game got them the wrong way round.
 const mic = { session: null, map: {}, seen: {}, waiting: null };
 export const micOn = () => !!mic.session;
-export async function startMic(code) {
+export async function startMic(code, deviceId = '') {
   if (mic.session) return true;
   if (!window.STT || !navigator.mediaDevices) throw new Error('no_mic');
-  const source = await window.STT.mic();
+  const source = await window.STT.mic(deviceId);
   mic.session = await window.STT.start({ code, source, maxSpeakers: 2,
     onStatus: (s, d) => { if (s === 'error' && mic.fail) mic.fail(new Error('mic')); talk.ui.mic(s, d); },
     onTurn: u => {

@@ -156,7 +156,7 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 .card { width: 760px; border-radius: 22px; padding: 28px 30px; background: linear-gradient(180deg, rgba(31,38,74,.97), rgba(22,27,56,.98)); box-shadow: 0 30px 80px rgba(5,10,30,.55); }
 .card h2 { font: 600 28px/1.1 Fredoka, sans-serif; } .card h2 small { display: block; margin-bottom: 8px; font: 800 12px/1 Nunito, sans-serif; color: var(--gold); letter-spacing: .8px; text-transform: uppercase; }
 .dim { background: rgba(12,15,36,.6); }
-.setup .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; margin-top: 22px; }
+.setup .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; margin-top: 22px; align-items: start; }
 .setup label { display: block; font: 800 12px/1 Nunito, sans-serif; color: var(--mute); text-transform: uppercase; letter-spacing: .6px; margin: 0 0 7px; }
 .setup .who { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; } .setup .who i { width: 34px; height: 34px; border-radius: 50%; flex: none; }
 .setup .who.a i { background: radial-gradient(circle at 50% 38%, #ffb29c, #f0694a 70%); } .setup .who.b i { background: radial-gradient(circle at 50% 38%, #8fc0ff, #3f7fe6 70%); }
@@ -172,6 +172,10 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 .options input[type=range] { width: 150px; accent-color: var(--gold); } .options output { font: 700 13px/1 Nunito, sans-serif; width: 30px; text-align: right; }
 .options .orow:has(input[type=range]) { grid-template-columns: 1fr auto auto; }
 .options footer { display: flex; justify-content: flex-end; margin-top: 18px; }
+.setup .microw { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; } .setup select { flex: 1; min-width: 0; height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.25); color: #fff; padding: 0 8px; font: 700 13px/1 Nunito, sans-serif; } .setup select option { color: #111; }
+.setup .microw .btn { height: 36px; padding: 0 14px; font-size: 13px; } .setup .meter { width: 70px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; flex: none; } .setup .meter b { display: block; height: 100%; width: 0; background: #5fd07a; transition: width .08s; }
+#cap .talking { font-style: normal; opacity: .7; }
+.setup .lvnote { font: 600 12.5px/1.45 Nunito, sans-serif; color: var(--mute); margin: 7px 0 0; min-height: 36px; }
 .setup .note { font: 600 13px/1.5 Nunito, sans-serif; color: var(--mute); min-height: 40px; } .setup .note b { color: #fff; } .setup .note.err { color: var(--bad); }
 .how { display: grid; gap: 12px; } .how div { display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: start; font: 600 14.5px/1.45 Nunito, sans-serif; color: #d6dcf2; }
 .how div i { font: 600 15px/30px Fredoka, sans-serif; font-style: normal; width: 30px; height: 30px; border-radius: 50%; text-align: center; background: rgba(255,207,63,.16); color: var(--gold); } .how b { color: #fff; }
@@ -279,13 +283,17 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
           <label style="margin-top:18px">How will you talk?</label>
           <div class="seg"><button id="mMic" type="button">Microphone</button><button id="mKeys" type="button" class="on">Keyboard</button></div>
           <div class="who" id="codeRow" style="display:none"><input type="text" id="inCode" maxlength="24" placeholder="Class code"></div>
+          <div class="microw" id="micRow" style="display:none"><select id="micSel" aria-label="Microphone"><option value="">Default microphone</option></select><button type="button" class="btn" id="micTest">Test</button><span class="meter"><b id="micLv"></b></span></div>
           <p class="note" id="snote">Type each line and press Enter. Tab switches the speaker.</p>
+          <label style="margin-top:14px">Level</label>
+          <div class="seg" id="lvSeg"></div>
+          <p class="lvnote" id="lvNote"></p>
         </div>
         <div class="how">
           <label>How to play</label>
           <div><i>1</i><span><b>Read the place.</b> The answer is on the map, the signs and the clocks, never in a menu.</span></div>
           <div><i>2</i><span><b>Talk it over in English.</b> Ask, give a reason, say what you want to do.</span></div>
-          <div><i>3</i><span><b>Agree together.</b> You move when one of you suggests and the other agrees. Wrong turns cost minutes.</span></div>
+          <div><i>3</i><span><b>Agree, then go.</b> Click the place you chose together and press Go. Wrong turns cost minutes, and you can always go back.</span></div>
         </div>
       </div>
       <footer><button class="btn" id="sback" type="button">Back</button><button class="btn go" id="sgo" type="button">Start the trip</button></footer>

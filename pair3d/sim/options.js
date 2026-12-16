@@ -4,9 +4,9 @@
 
 export const OPTIONS = [
   { group: 'Game', items: [
-    { id: 'level', label: 'Difficulty', vals: [1, 2, 3, 4, 5], labels: ['1', '2', '3', '4', '5'], def: 2, soon: 'Only level 2 is built so far: 57 St to Herald Sq.' },
+    { id: 'level', label: 'Difficulty', vals: [1, 2, 3, 4, 5], labels: ['1', '2', '3', '4', '5'], def: 2, note: 'Longer trips, more changes and more surprises. You can also pick it before you start.' },
     { id: 'hints', label: 'Hints', vals: ['off', 'stuck', 'often'], labels: ['Off', 'When stuck', 'Often'], def: 'stuck', note: 'A one-line nudge after a long silence. H always shows it.' },
-    { id: 'time', label: 'Time pressure', vals: ['relaxed', 'normal', 'tight'], labels: ['Relaxed', 'Normal', 'Tight'], def: 'normal', soon: 'Saved, used when the levels arrive.' },
+    { id: 'time', label: 'Time pressure', vals: ['relaxed', 'normal', 'tight'], labels: ['Relaxed', 'Normal', 'Tight'], def: 'normal', note: 'How many spare minutes you start with before 3:00 PM.' },
   ] },
   { group: 'Listening', items: [
     { id: 'sound', label: 'Sound', vals: [true, false], labels: ['On', 'Off'], def: true, note: 'Announcements carry clues. With sound off, their text is shown.' },
@@ -15,7 +15,7 @@ export const OPTIONS = [
     { id: 'paText', label: 'Announcement text', vals: [true, false], labels: ['On', 'Off'], def: false, note: 'Off: you only hear it, like on a real train (listening practice).' },
   ] },
   { group: 'Talking', items: [
-    { id: 'myWords', label: 'Show what we said', vals: [true, false], labels: ['On', 'Off'], def: true, soon: 'Saved, used with the microphone.' },
+    { id: 'myWords', label: 'Show what we said', vals: [true, false], labels: ['On', 'Off'], def: true, note: 'Off: you see who is talking, not the words. Your words still go into the report.' },
   ] },
   { group: 'Screen', items: [
     { id: 'calm', label: 'Reduce screen shake', vals: [true, false], labels: ['On', 'Off'], def: false, note: 'Keeps the camera still while the train moves.' },
