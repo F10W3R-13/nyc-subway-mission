@@ -98,7 +98,7 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 /* reading the place: a frame on what the pointer is on, and two actions beside it */
 .halo { position: absolute; pointer-events: none; }   /* the glow is drawn on the object itself (outline pass); this only carries the name */
 .halo::after { content: attr(data-name); position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 30px); padding: 4px 9px; border-radius: 7px; background: rgba(10,13,32,.86); color: #fff; font: 800 12.5px/1 Nunito, sans-serif; letter-spacing: .3px; white-space: nowrap; }
-.tip { position: absolute; left: 0; top: 0; display: flex; gap: 6px; padding: 6px; border-radius: 13px; background: rgba(20,25,52,.96); box-shadow: 0 14px 36px rgba(0,0,0,.5); pointer-events: auto; }
+.tip { position: absolute; z-index: 3; left: 0; top: 0; display: flex; gap: 6px; padding: 6px; border-radius: 13px; background: rgba(20,25,52,.96); box-shadow: 0 14px 36px rgba(0,0,0,.5); pointer-events: auto; }
 .tip button { border: 0; cursor: pointer; border-radius: 9px; padding: 10px 16px; font: 800 14px/1 Nunito, sans-serif; color: #e6ebff; background: rgba(255,255,255,.12); white-space: nowrap; } .tip button:hover { filter: brightness(1.2); } .tip button.go { background: var(--gold); color: #2b2100; }
 .closer { position: absolute; left: 50%; transform: translateX(-50%); top: 92px; padding: 9px 16px; border-radius: 999px; background: rgba(20,25,52,.9); font: 700 13.5px/1 Nunito, sans-serif; color: #dfe5ff; }
 .top, .dock, .phone, .strip, .pa, .doors, #toast, .hint, .card, .title > div, .report .in, .maptools { zoom: var(--s, 1); }
@@ -190,8 +190,33 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 #cap .talking { font-style: normal; opacity: .7; }
 .setup .lvnote { font: 600 12.5px/1.45 Nunito, sans-serif; color: var(--mute); margin: 7px 0 0; min-height: 36px; }
 .setup .note { font: 600 13px/1.5 Nunito, sans-serif; color: var(--mute); min-height: 40px; } .setup .note b { color: #fff; } .setup .note.err { color: var(--bad); }
-.how { display: grid; gap: 12px; } .how div { display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: start; font: 600 14.5px/1.45 Nunito, sans-serif; color: #d6dcf2; }
-.how div i { font: 600 15px/30px Fredoka, sans-serif; font-style: normal; width: 30px; height: 30px; border-radius: 50%; text-align: center; background: rgba(255,207,63,.16); color: var(--gold); } .how b { color: #fff; }
+.how { display: flex; flex-direction: column; gap: 10px; } .how label span { float: right; letter-spacing: 0; text-transform: none; font-weight: 700; }
+.how .hc { display: none; flex-direction: column; gap: 6px; font: 600 14px/1.45 Nunito, sans-serif; color: #d6dcf2; min-height: 250px; } .how .hc.on { display: flex; animation: pop .25s ease-out; }
+.how .hc > b { font: 600 19px/1.2 Fredoka, sans-serif; color: #fff; margin-top: 6px; }
+.how .pic { height: 150px; border-radius: 14px; background: rgba(0,0,0,.22); display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px; position: relative; overflow: hidden; }
+.mini-phone { width: 112px; height: 128px; border-radius: 18px; background: #fff; border: 5px solid #121316; padding: 26px 7px 7px; display: flex; flex-direction: column; gap: 4px; align-self: flex-end; margin-bottom: -26px; }
+.mini-phone p { align-self: flex-start; padding: 5px 8px; border-radius: 11px; background: #e9e9eb; color: #111; font: 400 10.5px/1.2 -apple-system, "Helvetica Neue", Arial, sans-serif; }
+.mini-clk { padding: 8px 12px; border-radius: 10px; background: rgba(18,22,46,.9); display: flex; flex-direction: column; gap: 4px; } .mini-clk b { font: 600 18px/1 Fredoka, sans-serif; color: #fff; } .mini-clk span { font: 700 11px/1 Nunito, sans-serif; color: var(--mute); }
+.how .pic:has(.mini-talk) { flex-direction: column; align-items: stretch; gap: 10px; }
+.mini-talk { display: flex; align-items: center; gap: 8px; } .mini-talk.r { justify-content: flex-end; }
+.mini-talk i { width: 30px; height: 30px; border-radius: 50%; flex: none; } .mini-talk i.a { background: radial-gradient(circle at 50% 38%, #ffb29c, #f0694a 70%); } .mini-talk i.b { background: radial-gradient(circle at 50% 38%, #8fc0ff, #3f7fe6 70%); }
+.mini-talk q { padding: 7px 11px; border-radius: 13px; background: rgba(255,255,255,.12); font: 600 13px/1.2 Nunito, sans-serif; color: #fff; }
+.how .pic:has(.mini-pins) { flex-direction: column; gap: 12px; }
+.mini-pins { display: flex; gap: 22px; } .mini-pins span { display: flex; align-items: center; gap: 8px; font: 700 12.5px/1 Nunito, sans-serif; color: #fff; }
+.mini-pins .pin { position: static; margin: 0; opacity: 1; flex: none; }
+.mini-keys { display: grid; grid-template-columns: auto auto; gap: 7px 18px; font: 700 12px/1 Nunito, sans-serif; color: #c5cbe6; } .mini-keys kbd { margin-right: 5px; }
+.mini-dock { display: flex; align-items: center; gap: 7px; padding: 10px 12px; border-radius: 12px; background: #1f264a; font: 700 12px/1 Nunito, sans-serif; color: var(--mute); white-space: nowrap; }
+.mini-dock em { font-style: normal; color: #fff; } .mini-dock u { text-decoration: none; padding: 7px 11px; border-radius: 8px; background: rgba(255,255,255,.12); color: #dfe5ff; font-weight: 800; } .mini-dock u.go { background: var(--gold); color: #2b2100; }
+.how nav { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+.how nav button { border: 0; cursor: pointer; border-radius: 9px; padding: 8px 12px; font: 800 13px/1 Nunito, sans-serif; background: rgba(255,255,255,.1); color: #dfe5ff; } .how nav button:hover { filter: brightness(1.2); } .how nav button[disabled] { opacity: .3; cursor: default; }
+.how nav #howNext { margin-left: auto; }
+#howDots { display: flex; gap: 6px; } #howDots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.2); cursor: pointer; } #howDots i.on { background: var(--gold); }
+/* first-game tips: a small bubble beside a control, pointing at it */
+#tipb { position: fixed; left: 0; top: 0; z-index: 2; max-width: 300px; padding: 9px 13px 10px; border-radius: 11px; background: #fff; color: #1b2142; font: 700 13.5px/1.35 Nunito, sans-serif; box-shadow: 0 10px 28px rgba(5,10,30,.4); pointer-events: none; }   /* never in the way of a click: menus and the dock draw over it */
+#tipb small { display: block; margin-bottom: 3px; font: 800 10.5px/1 Nunito, sans-serif; letter-spacing: .6px; text-transform: uppercase; color: #b78b12; }
+#tipb::after { content: ""; position: absolute; width: 12px; height: 12px; background: #fff; transform: rotate(45deg); }
+#tipb[data-side="below"]::after { top: -6px; left: calc(var(--ax) - 6px); } #tipb[data-side="above"]::after { bottom: -6px; left: calc(var(--ax) - 6px); }
+#tipb[data-side="left"]::after { right: -6px; top: calc(var(--ay) - 6px); } #tipb[data-side="right"]::after { left: -6px; top: calc(var(--ay) - 6px); }
 .card footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
 
 .result .head { display: flex; align-items: center; gap: 18px; } .result .stars { font-size: 30px; letter-spacing: 3px; color: var(--gold); } .result .stars s { text-decoration: none; color: rgba(255,255,255,.16); }
@@ -228,6 +253,7 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 <div id="stage"></div>
 <div class="ui">
   <div class="pins" id="pins"></div>
+  <div id="tipb" data-vis="0" data-rise="0" data-side="below"><small>Tip</small><span id="tipt"></span></div>
   <div class="halo" id="halo" data-vis="0" data-rise="0"></div>
   <div class="tip" id="tip" data-vis="0" data-rise="6"></div>
   <div class="top" id="top" data-vis="0">
@@ -303,11 +329,25 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
           <div class="seg" id="lvSeg"></div>
           <p class="lvnote" id="lvNote"></p>
         </div>
-        <div class="how">
-          <label>How to play</label>
-          <div><i>1</i><span><b>Read the place.</b> The answer is on the map, the signs and the clocks, never in a menu.</span></div>
-          <div><i>2</i><span><b>Talk it over in English.</b> Ask, give a reason, say what you want to do.</span></div>
-          <div><i>3</i><span><b>Agree, then go.</b> Click the place you chose together and press Go. Wrong turns cost minutes, and you can always go back.</span></div>
+        <div class="how" id="how">
+          <label>How to play <span id="howN">1 / 4</span></label>
+          <section class="hc on">
+            <div class="pic"><div class="mini-phone"><p>Hi! I'm at …</p><p>See you at 3:00!</p></div><div class="mini-clk"><b>2:40 PM</b><span>Meet Emma by 3:00</span></div></div>
+            <b>Meet Emma by 3:00.</b><span>Her text tells you where she is. The clock is at the top right.</span>
+          </section>
+          <section class="hc">
+            <div class="pic"><div class="mini-talk"><i class="a"></i><q>· · ·</q></div><div class="mini-talk r"><q>· · · · ·</q><i class="b"></i></div></div>
+            <b>Talk it over in English.</b><span id="howTalk">The game only listens. At the end you get feedback on your talk.</span>
+          </section>
+          <section class="hc">
+            <div class="pic"><div class="mini-pins"><span><i class="pin look"><svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="4.3" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M9.8 9.8 14 14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></i>read it</span><span><i class="pin go"><svg viewBox="0 0 16 16"><path d="M8 13 2.5 6.5h3.5V2.5h4v4h3.5z" fill="#2b2100"/></svg></i>a way to go</span></div><div class="mini-keys"><span><kbd>M</kbd> Map</span><span><kbd>E</kbd> Emma</span><span><kbd>L</kbd> Look around</span><span><kbd>H</kbd> Hint</span></div></div>
+            <b>Look for clues.</b><span>The answers are in the place: signs, the map, clocks and announcements. Never in a menu.</span>
+          </section>
+          <section class="hc">
+            <div class="pic"><div class="mini-dock"><span><em>Minji</em> suggests ___ · go together?</span><u class="go">Go</u><u>Not yet</u></div></div>
+            <b>Agree, then press Go.</b><span>Click where you want to go. Go only when you both agree. A wrong turn costs minutes, but you can fix it.</span>
+          </section>
+          <nav><button type="button" id="howPrev" aria-label="Previous">‹</button><span id="howDots"><i class="on"></i><i></i><i></i><i></i></span><button type="button" id="howNext">Next ›</button></nav>
         </div>
       </div>
       <footer><button class="btn" id="sback" type="button">Back</button><button class="btn go" id="sgo" type="button">Start the trip</button></footer>

@@ -18,6 +18,7 @@ import { PA_AUDIO } from './pa-audio.js';
 import { nextSpeaker } from './director.js';
 import { talk, say, decide, hintNow, resetTalk, startMic, stopMic, hearPlayer, micOn, micLevel, directorConfig } from './talk.js';
 import { askReport } from '../ai-client.js';
+import { tip, tipDone, tipsRun } from './tips.js';
 
 const AUTO = Q.has('auto') || (RECORD && !Q.has('manual'));
 // resolve when a condition becomes true (checked every frame)
@@ -262,20 +263,21 @@ const curLevel = () => LEVELS[levelN() - 1];
 const startMin = () => MISSION.dueMin - curLevel().budget - (SLACK[opt.time] ?? SLACK.normal);
 function addMin(n, penalty = false) {
   const a = G.min; G.min += n;
-  if (penalty) { $('time').classList.add('bump'); wait(1.6).then(() => $('time').classList.remove('bump')); }
+  if (penalty) { tip('clock', 'A wrong turn costs minutes. Late still counts, with fewer stars.', 'time', 'left'); $('time').classList.add('bump'); wait(1.6).then(() => $('time').classList.remove('bump')); }
   if (!G.lateSent && G.min >= MISSION.dueMin - 6 && G.playing && G.step < 6) { G.lateSent = true; wait(1.2).then(() => emmaSays(EMMA.late5)); }
   return tween(Math.min(1.4, 0.25 + n * 0.1), k => { $('time').textContent = fmt(a + n * k); $('phonet').textContent = fmt(a + n * k).replace(/ [AP]M/, ''); }, k => k);
 }
 // Emma texts: the mission, and her reactions when the plan goes wrong
 let phoneHide = 0, phonePin = false, phoneOpen = false;
 function showPhone(on) { phoneOpen = on; vis('phone', on); $('emmab').classList.toggle('on', on); }
-function togglePhone() { if (!G.playing || !$('msgs').children.length) return; if (phoneOpen) { phoneHide = 1e9; showPhone(false); } else { showPhone(true); phoneHide = phonePin ? 1e9 : clock.t + 20; } }
+function togglePhone() { if (!G.playing || !$('msgs').children.length) return; tipDone('emma'); if (phoneOpen) { phoneHide = 1e9; showPhone(false); } else { showPhone(true); phoneHide = phonePin ? 1e9 : clock.t + 20; } }
 async function emmaSays(...lines) {
   showPhone(true); phoneHide = 1e9;
   for (const t of lines) {   // "Emma is typing…" first, then the message, like a real phone
     const ty = document.createElement('p'); ty.className = 'typing'; ty.innerHTML = '<i></i><i></i><i></i>'; $('msgs').appendChild(ty); await wait(0.7); ty.remove();
     const p = document.createElement('p'); p.textContent = t; $('msgs').appendChild(p); while ($('msgs').children.length > 5) $('msgs').firstChild.remove(); buzz(); await wait(1.2); }
   phoneHide = phonePin ? 1e9 : clock.t + 14;
+  tip('emma', 'Emma’s texts. Press E to read them again.', 'phone', 'left');
 }
 onTick(() => { if (clock.t > phoneHide) { phoneHide = 1e9; showPhone(false); } });
 
@@ -298,7 +300,7 @@ talk.ui.status = s => {
   }
   $('stat').innerHTML = `<span class="tick y">✓</span>` + (s.manual ? `<b>${esc(s.label[0].toUpperCase() + s.label.slice(1))}</b>` : `<b>${esc(nm(s.who) || 'Someone')}</b> suggests <b>${esc(s.label)}</b>`) +
     (s.agreed ? ` <span class="tick y">✓</span>Go!` : `<span>· go together?</span><span class="gap"></span><button type="button" class="go" id="goB">Go</button><button type="button" id="notB">Not yet</button>`);
-  if (!s.agreed) { $('goB').onclick = () => talk.pick && talk.pick(s.choice, s.who); $('notB').onclick = () => talk.ui.status(null); }
+  if (!s.agreed) { $('goB').onclick = () => { tipDone('agree'); talk.pick && talk.pick(s.choice, s.who); }; $('notB').onclick = () => { tipDone('agree'); talk.ui.status(null); }; tip('agree', 'Do you both agree? Press Go. Not sure yet? Press Not yet and keep talking.', 'goB', 'above', { still: () => !!$('goB'), now: true }); }
 };
 talk.ui.hint = () => {};
 talk.ui.mic = (s, d) => {   // the socket may drop mid-game: it reconnects by itself; only if that fails does typing take over
@@ -340,6 +342,9 @@ function guideOpen(d) {
   $('pins').innerHTML = GD.pins.map(p => `<i class="pin ${p.opt ? 'go' : 'look'}">${p.opt ? PIN_GO : PIN_LOOK}</i>`).join('');
   GD.pins.forEach((p, i) => (p.el = $('pins').children[i]));
   flashPins(0.6);
+  // first game: point at the leftmost marker on screen, so the tip never singles out the right way
+  const pinAt = kind => () => { if (GD.d !== d || mapOpen || GD.close) return null; const els = GD.pins.filter(p => p.el && p.el.classList.contains(kind) && p.el.style.display !== 'none').map(p => p.el.getBoundingClientRect()).filter(r => r.width); if (!els.length) return null; const r = els.sort((a, b) => a.left - b.left)[0]; return [r.left, r.top, r.right, r.bottom]; };
+  if (GD.pins.length) tip('pins', 'Magnifier: something to read. Click it to look closer. Gold arrow: a way to go. Click it to suggest it.', pinAt('pin'), 'below', { still: () => GD.d === d, sec: 9 });
 }
 const PIN_LOOK = '<svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="4.3" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M9.8 9.8 14 14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>';
 const PIN_GO = '<svg viewBox="0 0 16 16"><path d="M8 13 2.5 6.5h3.5V2.5h4v4h3.5z" fill="#2b2100"/></svg>';
@@ -356,7 +361,7 @@ function camSafe(s, sec) {
 }
 async function lookCloser(p) {
   const d = GD.d, back = { ...cam.shot, pos: cam.pos.toArray(), look: cam.look.toArray(), fov: cam.fov }; menuClose(); if (!d) return;
-  GD.close = { back }; vis('closer', true);
+  GD.close = { back }; vis('closer', true); tipDone('pins');
   await camSafe({ ...p.h.shot, fov: p.h.shot.fov ?? 30 }, 0.8);
 }
 async function lookBack() { const c = GD.close; if (!c) return; GD.close = null; vis('closer', false); if (GD.d) { await camSafe(c.back, 0.7); flashPins(); } }
@@ -396,7 +401,7 @@ addEventListener('pointerup', e => {
   GD.menu = p;
   $('tip').innerHTML = `<button type="button" class="go" id="tipGo">${goWord(p.h.key)}</button><button type="button" id="tipLook">Look closer</button>`;
   $('tipLook').onclick = () => (explore.on ? (menuClose(), focusHotspot(p.h)) : lookCloser(p));
-  $('tipGo').onclick = () => { const d = GD.d; menuClose(); if (d) propose(d, p.opt); };
+  $('tipGo').onclick = () => { const d = GD.d; menuClose(); tipDone('pins'); if (d) propose(d, p.opt); };
   vis('tip', true);
 });
 document.addEventListener('pointerleave', () => (ptr.on = false));
@@ -468,7 +473,11 @@ async function ask(d, { until = null, look = true } = {}) {
   G.decision = d; G.canLook = look; trip(d.step); vis('dock', true); talk.ui.status(null); showTags(true); guideOpen(d); idleCaption();
   // the cue: it is your turn now. A beat of show, then the question settles at the top.
   $('cuet').textContent = d.guide || d.title; $('cue').classList.remove('pop'); void $('cue').offsetWidth; $('cue').classList.add('pop'); vis('cue', true); tone(784, 0, 0.16, 0.14); tone(1047, 0.14, 0.3, 0.14);
-  wait(1.7).then(() => { vis('cue', false); if (G.decision === d) objective(d); });
+  wait(1.7).then(() => {
+    vis('cue', false); if (G.decision !== d) return; objective(d);
+    wait(0.6).then(() => G.decision === d && tip('talk', 'Talk time: talk it over together. When you see “Now watch”, just watch.', 'obj', 'below', { still: () => G.decision === d }));
+    if (d.stations) tip('station', 'You are here. When you both agree, click a station on the map.', () => (G.decision === d && active.scene === mapScene && !mapOpen ? ((x, y) => [x - 8, y - 8, x + 8, y + 8])(...screenOf(MS.tW.clone())) : null), 'right', { still: () => G.decision === d });
+  });
   if (talk.mode === 'keys' && !RECORD) $('kbin').focus();
   const r = await decide(d, { until });
   if (r.timedOut && !r.choice && GD.prop && !GD.prop.agreed) Object.assign(r, { choice: GD.prop.choice, agreed: true, proposer: GD.prop.who });   // doors closing: what they had just picked stands
@@ -489,7 +498,7 @@ $('emmab').onclick = () => togglePhone();
 function toggleLook() { if (!G.canLook && !explore.on) { showToast('You can look around when the trip stops for a decision'); return; } setExplore(!explore.on); }
 explore.onChange = on => { $('look').classList.toggle('on', on); vis('hint', on); };
 let mapOpen = false;
-function toggleMap(on = !mapOpen) { if (on && !G.playing) return; mapOpen = on; $('mapb').classList.toggle('on', on); vis('mapov', on); if (on) requestAnimationFrame(() => INK.zoomApply()); }
+function toggleMap(on = !mapOpen) { if (on && !G.playing) return; if (on) tipDone('map'); mapOpen = on; $('mapb').classList.toggle('on', on); vis('mapov', on); if (on) requestAnimationFrame(() => INK.zoomApply()); }
 $('mapb').onclick = () => toggleMap(); $('mapov').onclick = e => { if (e.target === $('mapov')) toggleMap(false); }; $('mapClose').onclick = () => toggleMap(false);
 $('hintk').onclick = () => { if (G.decision) { showToast(`<b>Hint</b> · ${esc(G.decision.stuck || 'Look around.')}`); flashPins(); } else showToast('Hints appear when you have something to decide'); };
 addEventListener('keydown', e => {
@@ -742,6 +751,7 @@ async function phaseMap(P) {
 async function phaseStreet(B) {
   const E = entranceFor(B.key), R = (B.def.routes || ['N', 'Q', 'R', 'W']).join(' '), O = B.def.other;
   underground(B.sc, B.ST, false); show(B.sc); setShot(SHOT.streetHigh); setStage('station'); trip(2);
+  tip('map', 'M opens your pocket map. You can zoom in and draw on it.', 'mapb', 'below');
   await wipe(false, W() / 2, H() * 0.45, 0.7);
   await wait(0.6); await camTo(SHOT.streetWide, 2.6, ease, 1.5); if (!ok()) return;
   {
@@ -1220,8 +1230,18 @@ function setMode(m) {
   inputMode = m; $('mMic').classList.toggle('on', m === 'mic'); $('mKeys').classList.toggle('on', m === 'keys');
   $('micRow').style.display = m === 'mic' ? 'flex' : 'none'; if (m === 'mic') listMics(); else micTestStop(); drawLevels();
   $('codeRow').style.display = 'flex'; $('snote').className = 'note';
+  $('howTalk').textContent = m === 'mic' ? 'First you each say hello, so the game knows your voices. Then it only listens, and gives you feedback at the end.' : 'Type what each of you says. The game only reads it, and gives you feedback at the end.';
   $('snote').innerHTML = m === 'mic' ? 'The game listens to both of you through one microphone. Enter your <b>class code</b>, then you will each say hello.' : 'Type each line and press Enter. Tab switches the speaker. With a <b>class code</b> the AI director reads your talk; without one the game uses simple rules.';
 }
+// How to play: four cards on the setup screen, one at a time
+let howI = 0;
+function howGo(i) {
+  const cards = [...$('how').querySelectorAll('.hc')]; howI = clamp(i, 0, cards.length - 1);
+  cards.forEach((c, k) => c.classList.toggle('on', k === howI)); [...$('howDots').children].forEach((c, k) => c.classList.toggle('on', k === howI));
+  $('howN').textContent = `${howI + 1} / ${cards.length}`; $('howPrev').disabled = howI === 0; $('howNext').disabled = howI === cards.length - 1;
+}
+$('howPrev').onclick = () => howGo(howI - 1); $('howNext').onclick = () => howGo(howI + 1);
+[...$('howDots').children].forEach((c, k) => (c.onclick = () => howGo(k))); howGo(0);
 $('mMic').onclick = () => setMode('mic'); $('mKeys').onclick = () => setMode('keys');
 function drawLevels() {
   $('lvSeg').innerHTML = LEVELS.map(l => `<button type="button" data-l="${l.n}" class="${opt.level === l.n ? 'on' : ''}" title="${esc(l.title)}">${l.n}</button>`).join('');
@@ -1280,6 +1300,7 @@ $('sgo').onclick = async () => {
 function begin(mode) {
   talk.mode = mode; talk.auto = Q.has('agree'); queueMicrotask(nameTags); if (mode === 'demo') { talk.names.A = 'Minji'; talk.names.B = 'Junho'; talk.demo = Q.get('demo') || 'oops'; }
   document.body.dataset.input = mode === 'demo' ? 'demo' : mode;
+  tipsRun(mode !== 'demo' && (!RECORD || Q.has('tips')));
   directorConfig({ code: mode === 'demo' ? '' : CODE() });
   if (!soundOn && !RECORD) $('sound').click();
   titleDrift?.(); vis('title', false); vis('setup', false); run();

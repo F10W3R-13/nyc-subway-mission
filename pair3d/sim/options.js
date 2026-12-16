@@ -6,6 +6,7 @@ export const OPTIONS = [
   { group: 'Game', items: [
     { id: 'level', label: 'Difficulty', vals: [1, 2, 3, 4, 5], labels: ['1', '2', '3', '4', '5'], def: 2, note: 'Longer trips, more changes and more surprises. You can also pick it before you start.' },
     { id: 'hints', label: 'Hints', vals: ['off', 'stuck', 'often'], labels: ['Off', 'When stuck', 'Often'], def: 'stuck', note: 'A one-line nudge after a long silence. H always shows it.' },
+    { id: 'tips', label: 'Tips', vals: ['first', 'always', 'off'], labels: ['First game', 'Every game', 'Off'], def: 'first', note: 'A one-line tip beside each control the first time it shows up. Every game: for a computer that many pairs share.' },
     { id: 'time', label: 'Time pressure', vals: ['relaxed', 'normal', 'tight'], labels: ['Relaxed', 'Normal', 'Tight'], def: 'normal', note: 'How many spare minutes you start with before 3:00 PM.' },
   ] },
   { group: 'Listening', items: [
