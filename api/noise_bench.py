@@ -148,10 +148,17 @@ def process(mix, cond):
     return bytes(out)
 
 
-def stream(audio):
+STT_OPTS = {  # query name -> AssemblyAI connection parameter; the game's own settings are the defaults
+    "model": "speech_model", "maxspk": "max_speakers", "vad": "vad_threshold", "maxsil": "max_turn_silence",
+    "minsil": "min_turn_silence", "vf": "voice_focus", "vft": "voice_focus_threshold"}
+
+
+def stream(audio, extra):
     from websockets.sync.client import connect
-    q = urllib.parse.urlencode({"speech_model": "assemblyai-stt-3-7-realtime", "sample_rate": RATE,
-                                "encoding": "pcm_s16le", "speaker_labels": "true", "max_speakers": 2})
+    p = {"speech_model": "assemblyai-stt-3-7-realtime", "sample_rate": RATE,
+         "encoding": "pcm_s16le", "speaker_labels": "true", "max_speakers": 2}
+    p.update(extra)
+    q = urllib.parse.urlencode(p)
     turns, done = {}, threading.Event()
     with connect("wss://streaming.assemblyai.com/v3/ws?" + q,
                  additional_headers={"Authorization": os.environ["ASSEMBLYAI_API_KEY"]}, open_timeout=15) as ws:
@@ -260,18 +267,19 @@ class handler(BaseHTTPRequestHandler):
             if q.get("prep") == "1":  # only make the voices, so the next call has time to listen
                 build(q.get("pair", "mf"), 10, -10, False)
                 return self.send(200, {"prep": True, "tts_s": round(time.time() - t0, 1)})
+            extra = {STT_OPTS[k]: v for k, v in q.items() if k in STT_OPTS}
             mix, turns = build(q.get("pair", "mf"), snr, float(q.get("near", "-10")), q.get("overlap") == "1")
             t1 = time.time()
             with cf.ThreadPoolExecutor(len(conds)) as ex:
-                res = dict(zip(conds, ex.map(lambda c: score(stream(process(mix, c)), turns), conds)))
+                res = dict(zip(conds, ex.map(lambda c: score(stream(process(mix, c), extra), turns), conds)))
             print("noise_bench", json.dumps({"snr": snr, "pair": q.get("pair", "mf"), "near": q.get("near", "-10"),
-                  "overlap": q.get("overlap") == "1", "res": {c: {k: v for k, v in r.items() if k != "text"}
+                  "overlap": q.get("overlap") == "1", "stt": extra, "res": {c: {k: v for k, v in r.items() if k != "text"}
                                                               for c, r in res.items()}}))
             if q.get("brief") == "1":
                 for r in res.values():
                     r.pop("text", None)
             self.send(200, {"snr": snr, "pair": q.get("pair", "mf"), "near_db": float(q.get("near", "-10")),
-                            "overlap": q.get("overlap") == "1", "audio_s": round(len(mix) / RATE, 1),
+                            "overlap": q.get("overlap") == "1", "stt": extra, "audio_s": round(len(mix) / RATE, 1),
                             "tts_s": round(t1 - t0, 1), "total_s": round(time.time() - t0, 1), "results": res})
         except Exception as e:
             self.send(500, {"error": type(e).__name__, "detail": str(e)[:300]})
