@@ -39,6 +39,25 @@ export function instanced(geo, m, transforms, { cast = true, recv = true } = {})
   transforms.forEach((t, i) => { o.position.set(...t.p); o.rotation.set(...(t.r || [0, 0, 0])); o.scale.set(...(t.s || [1, 1, 1])); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
   im.castShadow = cast; im.receiveShadow = recv; return im;
 }
+// Fold every still mesh under root into one mesh per material: a train car is ~380 small boxes, and each one is a
+// draw call in the main pass and again in the shadow pass. Moving parts (skip(o) true for them or a parent) stay as they are.
+export function bake(root, skip = () => false) {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), groups = new Map(), done = [];
+  root.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.morphTargetInfluences) return;
+    for (let q = o; q && q !== root; q = q.parent) if (!q.visible || skip(q)) return;
+    const g = o.geometry, key = [o.material.uuid, o.castShadow, o.receiveShadow, g.index ? 1 : 0, Object.keys(g.attributes).sort().join()].join('|');
+    let e = groups.get(key); if (!e) groups.set(key, (e = { m: o.material, cast: o.castShadow, recv: o.receiveShadow, geos: [] }));
+    e.geos.push(g.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))); done.push(o);
+  });
+  for (const o of done) o.parent.remove(o);
+  for (const e of groups.values()) {
+    const geo = e.geos.length > 1 ? mergeGeometries(e.geos) : e.geos[0]; if (!geo) { console.warn('bake: could not merge', e.geos.length); continue; }
+    const m = new THREE.Mesh(geo, e.m); m.castShadow = e.cast; m.receiveShadow = e.recv; root.add(m);
+  }
+  return root;
+}
 export function merged(parts, m) { const mesh = new THREE.Mesh(mergeGeometries(parts.map(p => { const g = p.geometry.clone(); p.updateMatrix(); g.applyMatrix4(p.matrix); return g; })), m); mesh.castShadow = mesh.receiveShadow = true; return mesh; }
 
 // ---------- signs ----------

@@ -60,7 +60,14 @@ ring.rotation.x = -Math.PI / 2; ring.position.set(tW.x, 0.04, tW.z); mapScene.ad
     start: { pos: [tW.x + 3.2, 7.4, tW.z + 6.2], look: [tW.x + 0.4, 0, tW.z + 0.4], fov: 30 },
     dive:  { pos: [tW.x + 0.06, 1.6, tW.z + 0.5], look: [tW.x, 0, tW.z], fov: 30 },
   };
-  mapScene.userData = { setFold, ring, pawns: [pawnA, pawnB], SHOT, tW, hot: [], px2w, mapCanvas, STATIONS };
+  // each level starts somewhere else: move the pawns, the ring and the two start shots there
+  function setStart(key) {
+    const S = STATIONS[key], p = px2w(S.x, S.y); tW.copy(p); U.tW = tW;
+    ring.position.set(p.x, 0.04, p.z); [pawnA, pawnB].forEach((q, i) => q.position.set(p.x + (i ? 0.85 : 0.25), 0.03, p.z - 0.7));
+    Object.assign(SHOT.start, { pos: [p.x + 3.2, 7.4, p.z + 6.2], look: [p.x + 0.4, 0, p.z + 0.4] }); Object.assign(SHOT.dive, { pos: [p.x + 0.06, 1.6, p.z + 0.5], look: [p.x, 0, p.z] });
+  }
+  const U = { setFold, ring, pawns: [pawnA, pawnB], SHOT, tW, hot: [], px2w, mapCanvas, STATIONS, setStart, people: [pawnA, pawnB] };
+  mapScene.userData = U;
   return mapScene;
 }
 export const KIDS = {

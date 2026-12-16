@@ -2,7 +2,7 @@
 // LED route signs, and a real interior (benches, poles, ceiling lights, strip map) you can see and walk into.
 // Cars run along x; the floor of the car is at local y = 0 (platform height).
 import * as THREE from 'three';
-import { mat, metal, glow, box, cyl, canvasTex, font, drawBullet, HELV, instanced } from './kit.js';
+import { mat, metal, glow, box, cyl, canvasTex, font, drawBullet, HELV, instanced, bake } from './kit.js';
 import { tween, onTick, clock, ease } from './core.js';
 
 export const CAR = { L: 16, W: 2.7, H: 2.95, floor: 0, bottom: -0.42 };
@@ -151,7 +151,7 @@ function car(route, dest, sub, { cab = false, tail = false, stops } = {}) {
     }
   }
   g.userData.leaves = leaves;
-  return g;
+  return bake(g, o => leaves.includes(o));   // the doors move, the rest is one mesh per material
 }
 
 // a train of n cars; position the group at the train's centre line, floor at platform height

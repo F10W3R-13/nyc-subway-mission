@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -110,7 +111,7 @@ function keyMove(dt) {
   const sp = Math.max(2, camera.position.distanceTo(controls.target) * 0.6) * dt; fwd.multiplyScalar(z * sp).addScaledVector(side, x * sp);
   controls.target.add(fwd); camera.position.add(fwd);
 }
-export const explore = { on: false, hotspots: [], onChange: null };
+export const explore = { on: false, hotspots: [], onChange: null, claim: null };   // claim(): the game takes this click (a way to go)
 let saved = null;
 export function setExplore(on) {
   if (on === explore.on) return;
@@ -141,7 +142,7 @@ renderer.domElement.addEventListener('pointermove', e => {
   renderer.domElement.style.cursor = pick(e) ? 'pointer' : 'grab';
 });
 renderer.domElement.addEventListener('pointerup', e => {
-  if (!explore.on || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  if (!explore.on || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5 || explore.claim?.()) return;
   const h = pick(e); if (!h) return;
   focusHotspot(h);
 });
@@ -187,9 +188,13 @@ const rp = new RenderPass(active.scene, camera); composer.addPass(rp);
 const AO = !Q.has('noao');
 const gtao = AO ? new GTAOPass(active.scene, camera, W(), H()) : null;
 if (gtao) { gtao.blendIntensity = 0.85; gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 }); gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 }); composer.addPass(gtao); }
+// the thing under the pointer glows along its own outline (costs nothing while nothing is picked)
+const outline = new OutlinePass(new THREE.Vector2(W(), H()), active.scene, camera);
+Object.assign(outline, { edgeStrength: 3.2, edgeGlow: 0, edgeThickness: 1.2, pulsePeriod: 0 }); outline.visibleEdgeColor.set(0xffcd46); outline.hiddenEdgeColor.set(0x806418); composer.addPass(outline);
+export function setOutline(objs) { const a = objs || []; if (a.length === outline.selectedObjects.length && a.every((o, i) => o === outline.selectedObjects[i])) return; outline.selectedObjects = a; }
 export const bloom = new UnrealBloomPass(new THREE.Vector2(W(), H()), 0.3, 0.55, 0.9); composer.addPass(bloom);
 composer.addPass(new OutputPass());
-export function show(scene) { active.scene = scene; camera.near = scene.userData.near ?? 0.3; camera.updateProjectionMatrix(); rp.scene = scene; if (gtao) gtao.scene = scene; scene.userData.onShow?.(); }
+export function show(scene) { active.scene = scene; camera.near = scene.userData.near ?? 0.3; camera.updateProjectionMatrix(); rp.scene = scene; outline.renderScene = scene; outline.selectedObjects = []; if (gtao) gtao.scene = scene; scene.userData.onShow?.(); }
 
 function step(dt) {
   dt *= clock.scale;
@@ -209,16 +214,18 @@ function step(dt) {
   overlay(dt);
 }
 export function render() { composer.render(); }
-// quality levels, best first: full → pixel ratio 1.25 → pixel ratio 1 → no ambient occlusion → small shadows off
-export const quality = { level: 0 };
+// quality levels, best first: full → no ambient occlusion → pixel ratio 1.25 and half-size shadows → pixel ratio 1 →
+// no bloom, shadows drawn once. Ambient occlusion goes first: it costs the most and is missed the least, while a lower
+// pixel ratio blurs the sign text the players have to read.
+export const quality = { level: 0, onChange: null };
 export function lowerQuality() {
   const l = ++quality.level;
-  if (l === 1) renderer.setPixelRatio(Math.min(maxRatio(), 1.25));
-  else if (l === 2) renderer.setPixelRatio(1);
-  else if (l === 3 && gtao) gtao.enabled = false;
+  if (l === 1 && gtao) gtao.enabled = false;
+  else if (l === 2) renderer.setPixelRatio(Math.min(maxRatio(), 1.25));
+  else if (l === 3) renderer.setPixelRatio(1);
   else if (l === 4) { bloom.enabled = false; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; }
-  else return;
-  resize();
+  else if (l > 4) return;
+  quality.onChange?.(l); resize();
 }
 export function resize() {
   renderer.setSize(W(), H()); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(W(), H()); gtao?.setSize(W(), H());
@@ -241,7 +248,8 @@ export function start() {
   const loop = now => {
     const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; step(dt); render(); requestAnimationFrame(loop);
     // keep it smooth on weak GPUs: when a 2-second average is under ~35 fps, drop one quality level
-    if (document.visibilityState === 'visible' && raw < 0.5) { acc += raw; n++; }
+    if (raw > 0.2) { acc = 0; n = 0; }   // one long frame is a scene being built, not a slow GPU: start the count again
+    else if (document.visibilityState === 'visible') { acc += raw; n++; }
     if (acc > 1.2) { const fps = n / acc; acc = 0; n = 0; if (fps < 40) lowerQuality(); }
   };
   requestAnimationFrame(loop);

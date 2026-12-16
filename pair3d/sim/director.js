@@ -9,6 +9,7 @@
 const AGREE = /\b(sounds good|let'?s (go|do|take|try|get|use)|good idea|great idea|i agree|agreed|okay|ok|yes|yeah|yep|sure|right|perfect|deal|i think so|me too|you'?re right|that'?s right|why not|fine)\b/i;
 const DISAGREE = /\b(no|not|n'?t|wait|wrong|i don'?t think|are you sure|really)\b/i;
 const SUGGEST = /\b(how about|what about|why (don'?t|not)|shall we|should we (take|go|use|try|get)|can we (take|go|use|try)|let'?s|maybe|i think|i guess)\b/i;
+const ACT = /^\s*(take|go|get|use|wait for|try)\b|\b(we should|we need to|we have to|we must|we can take)\b/i;
 const QUESTION = /\?\s*$|^(where|which|what|how|why|who|can|could|should|do|does|did|is|are|was|will|would)\b/i;
 
 // which options does this sentence name? a negated mention ("not uptown", "isn't the express") does not count
@@ -40,6 +41,11 @@ export function ruleScene(d, turns) {
   for (const t of turns) {
     if (t.who !== 'A' && t.who !== 'B') continue;
     let ids = named(t.text, d);
+    // "The Q is late. Take the R." names two options but proposes one: the sentence that asks for action wins
+    if (ids.length > 1) {
+      const act = t.text.split(/(?<=[.!?])\s+/).map(x => ({ x, ids: named(x, d) })).filter(q => q.ids.length === 1 && (SUGGEST.test(q.x) || ACT.test(q.x))).pop();
+      if (act) ids = act.ids;
+    }
     const isQ = QUESTION.test(t.text.trim());
     // "Does the Q stop there?" asks about an option; "How about the Q?" proposes it
     const asksOnly = isQ && !SUGGEST.test(t.text) && !(choice && ids.length === 1 && ids[0] === choice);

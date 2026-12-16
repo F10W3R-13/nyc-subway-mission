@@ -85,8 +85,8 @@ body[data-input="mic"] .mic { display: flex; } .mic i { width: 8px; height: 8px;
 .strip { position: absolute; left: 50%; transform: translateX(-50%); top: 112px; width: 720px; padding: 17px 20px 12px; border-radius: 3px; background: #0c0c0e; box-shadow: 0 10px 26px rgba(0,0,0,.45); }
 .strip::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 2px; background: #fff; }
 .strip .hd { display: flex; align-items: center; gap: 9px; font: 700 15px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; } .strip .hd span { color: #9a9ca3; font: 700 11px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: .5px; text-transform: uppercase; margin-left: auto; }
-.strip .line { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 16px; }
-.strip .line::before { content: ""; position: absolute; left: 10%; right: 10%; top: 5px; height: 7px; border-radius: 4px; background: #fccc0a; }
+.strip .line { position: relative; display: grid; grid-template-columns: repeat(var(--n, 5), 1fr); margin-top: 16px; }
+.strip .line::before { content: ""; position: absolute; left: calc(50% / var(--n, 5)); right: calc(50% / var(--n, 5)); top: 5px; height: 7px; border-radius: 4px; background: var(--lc, #fccc0a); }
 .st { position: relative; text-align: center; font: 700 12.5px/1.2 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #d6d6d8; }
 .st::before { content: ""; display: block; width: 11px; height: 11px; margin: 0 auto 8px; border-radius: 50%; background: #fff; border: 3px solid #111; position: relative; }
 .st.past { color: #85878e; } .st.past::before { background: #7b7d85; }
@@ -95,8 +95,8 @@ body[data-input="mic"] .mic { display: flex; } .mic i { width: 8px; height: 8px;
 .strip .car::after { content: "▶"; position: absolute; right: -14px; font-size: 9px; color: var(--gold); }
 body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 296px; }
 /* reading the place: a frame on what the pointer is on, and two actions beside it */
-.halo { position: absolute; border: 3px solid var(--gold); border-radius: 8px; box-shadow: 0 0 0 2px rgba(10,13,32,.55), 0 0 24px rgba(255,205,70,.45); }
-.halo::after { content: attr(data-name); position: absolute; left: -3px; bottom: calc(100% + 6px); padding: 4px 9px; border-radius: 7px; background: rgba(10,13,32,.86); color: #fff; font: 800 12.5px/1 Nunito, sans-serif; letter-spacing: .3px; white-space: nowrap; }
+.halo { position: absolute; pointer-events: none; }   /* the glow is drawn on the object itself (outline pass); this only carries the name */
+.halo::after { content: attr(data-name); position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 30px); padding: 4px 9px; border-radius: 7px; background: rgba(10,13,32,.86); color: #fff; font: 800 12.5px/1 Nunito, sans-serif; letter-spacing: .3px; white-space: nowrap; }
 .tip { position: absolute; left: 0; top: 0; display: flex; gap: 6px; padding: 6px; border-radius: 13px; background: rgba(20,25,52,.96); box-shadow: 0 14px 36px rgba(0,0,0,.5); pointer-events: auto; }
 .tip button { border: 0; cursor: pointer; border-radius: 9px; padding: 10px 16px; font: 800 14px/1 Nunito, sans-serif; color: #e6ebff; background: rgba(255,255,255,.12); white-space: nowrap; } .tip button:hover { filter: brightness(1.2); } .tip button.go { background: var(--gold); color: #2b2100; }
 .closer { position: absolute; left: 50%; transform: translateX(-50%); top: 92px; padding: 9px 16px; border-radius: 999px; background: rgba(20,25,52,.9); font: 700 13.5px/1 Nunito, sans-serif; color: #dfe5ff; }
@@ -104,10 +104,22 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 .turn { display: none; }
 @media (orientation: portrait) and (max-width: 900px) { .turn { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; padding: 40px; text-align: center; background: var(--navy); font: 600 22px/1.4 Fredoka, sans-serif; } }
 /* the cue that it is time to talk, and the quiet note that it is not */
-.cue { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%) rotate(-3deg); padding: 22px 44px 24px; border-radius: 26px; background: var(--gold); color: #2b2100; text-align: center; box-shadow: 0 10px 0 #b78b12, 0 30px 60px rgba(5,10,30,.5); zoom: var(--s, 1); }
-.cue b { display: block; font: 700 76px/1 Fredoka, sans-serif; letter-spacing: -1px; text-transform: uppercase; } .cue span { display: block; margin-top: 10px; font: 600 24px/1.2 Fredoka, sans-serif; }
-.cue.pop { animation: cue .5s cubic-bezier(.2,1.5,.4,1); } @keyframes cue { from { transform: translate(-50%, -50%) rotate(8deg) scale(.4); } }
-.watch { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: rgba(18,22,46,.62); font: 700 12.5px/1 Nunito, sans-serif; color: #c5cbe6; letter-spacing: .3px; zoom: var(--s, 1); }
+.cue { position: absolute; left: 50%; top: 10px; transform: translate(-50%, 0) rotate(-2deg); transform-origin: 50% 0; padding: 12px 34px 14px; border-radius: 20px; background: var(--gold); color: #2b2100; text-align: center; box-shadow: 0 7px 0 #b78b12, 0 20px 40px rgba(5,10,30,.45); zoom: var(--s, 1); transition: transform .35s ease-in, opacity .35s ease-in; }
+.cue b { display: block; font: 700 46px/1 Fredoka, sans-serif; letter-spacing: -.5px; text-transform: uppercase; } .cue span { display: block; margin-top: 6px; font: 600 21px/1.2 Fredoka, sans-serif; }
+.cue[data-vis="0"] { transform: translate(-50%, 6px) scale(.62); }   /* folds into the question line under it */
+.cue.pop { animation: cue .5s cubic-bezier(.2,1.5,.4,1); } @keyframes cue { from { transform: translate(-50%, -30px) rotate(6deg) scale(.4); } }
+/* what can be clicked in the world: a small marker over each thing. look = a clue to read, go = a place to go */
+.pins { position: absolute; inset: 0; pointer-events: none; }
+.pin { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; display: grid; place-items: center; background: rgba(12,15,36,.78); box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 4px 10px rgba(0,0,0,.35); opacity: .62; transition: opacity .2s, transform .2s; }
+.pin svg { width: 15px; height: 15px; }
+.pin.go { background: var(--gold); box-shadow: 0 0 0 2px #2b2100, 0 4px 10px rgba(0,0,0,.35); }
+.pin.near { opacity: 1; transform: scale(1.25); } .pin.on { opacity: 0; }
+.pin.go::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: 7px; margin-left: -1px; background: #2b2100; }
+.pins.flash .pin { animation: pinflash .9s ease-out; }
+.pins.flash .pin::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid var(--gold); animation: pinring .9s ease-out forwards; }
+@keyframes pinflash { 0%, 60% { opacity: 1; transform: scale(1.35); } }
+@keyframes pinring { from { transform: scale(.6); opacity: 1; } to { transform: scale(2.6); opacity: 0; } }
+.watch { position: absolute; left: 50%; top: 86px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: rgba(18,22,46,.62); font: 700 12.5px/1 Nunito, sans-serif; color: #c5cbe6; letter-spacing: .3px; zoom: var(--s, 1); }
 .stat .gap { flex: 1; } .stat button { border: 0; cursor: pointer; border-radius: 9px; padding: 8px 14px; font: 800 13px/1 Nunito, sans-serif; color: #dfe5ff; background: rgba(255,255,255,.12); flex: none; }
 .stat button:hover { filter: brightness(1.2); } .stat button.go { background: var(--gold); color: #2b2100; padding: 9px 22px; font-size: 15px; box-shadow: 0 3px 0 #b78b12; }
 .stat button.by { margin-left: auto; background: none; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; padding: 4px 2px; font-weight: 700; }
@@ -214,6 +226,7 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 <body data-stage="title" data-input="keys">
 <div id="stage"></div>
 <div class="ui">
+  <div class="pins" id="pins"></div>
   <div class="halo" id="halo" data-vis="0" data-rise="0"></div>
   <div class="tip" id="tip" data-vis="0" data-rise="6"></div>
   <div class="top" id="top" data-vis="0">
