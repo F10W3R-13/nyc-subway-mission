@@ -47,7 +47,7 @@ export function traps(E, T, M, meet) {
 
 // surprises that can really happen on this trip; each one still leaves a way to Emma
 function eventPool(T, M, meet) {
-  const pool = [], ok = cut => { const E2 = graph(cut), T2 = toEmma(E2, meet.at), m = T2.at(`street:${M.start}`); return m < M.min + 14 ? { E: E2, T: T2, m } : null; };
+  const pool = [], ok = (cut, waits) => { const E2 = graph(cut, waits), T2 = toEmma(E2, meet.at), m = T2.at(`street:${M.start}`); return m < M.min + 14 ? { E: E2, T: T2, m } : null; };
   for (const l of M.legs) {
     const L = LINES[l.line], reach = r => { const s = runOf(l.line, r, l.dir); const i = s.indexOf(l.at), j = s.indexOf(l.off); return i >= 0 && j > i; };
     const alt = L.routes.filter(r => r !== l.route && reach(r));
@@ -57,10 +57,10 @@ function eventPool(T, M, meet) {
     if (l.stops >= 2 && alt.length) pool.push({ kind: 'hold', line: l.line, dir: l.dir, route: l.route, alt });
     // a line not running today (the shuttle, the 7): only if there is still a good way without it
     if (L.shuttle || l.line === 'L7') { const c = { lines: [l.line] }; if (ok(c)) pool.push({ kind: 'lineOut', line: l.line, at: l.at, cut: c }); }
-    // the train ends early ("last stop on this train"): they must change on the way
+    // this train ends early ("last stop on this train"): everyone off; the next one comes in 8 minutes, or change
     if (l.stops >= 2) {
       const seq = runOf(l.line, l.route, l.dir), i = seq.indexOf(l.at), j = seq.indexOf(l.off);
-      for (let k = i + 1; k < j; k++) { if (!STATIONS[seq[k]].all) continue; const c = { routes: { [l.route]: { at: seq[k], dir: l.dir } } }; if (ok(c)) { pool.push({ kind: 'cut', line: l.line, route: l.route, dir: l.dir, at: seq[k], cut: c }); break; } }
+      for (let k = i + 1; k < j; k++) { if (!STATIONS[seq[k]].all) continue; const w = { [`plat:${seq[k]}:${l.line}:${l.dir}|${l.route}`]: CUT_WAIT }; if (ok({}, w)) { pool.push({ kind: 'cut', line: l.line, route: l.route, dir: l.dir, at: seq[k], waits: w, end: true }); break; } }
     }
   }
   const end = STATIONS[M.end];
@@ -69,6 +69,8 @@ function eventPool(T, M, meet) {
   return pool;
 }
 const merge = evs => { const c = { lines: [], routes: {} }; for (const e of evs) if (e.cut) { c.lines.push(...(e.cut.lines || [])); Object.assign(c.routes, e.cut.routes || {}); } return c; };
+const mergeW = evs => Object.assign({}, ...evs.map(e => e.waits || {}));
+export const CUT_WAIT = 8;
 
 // every start and meeting place, measured once
 let ALL = null;
@@ -99,9 +101,9 @@ export function drawTrip(level, seed) {
     const events = [];
     for (let k = 0; k < 20 && events.length < nEv; k++) { const e = pick(r, pool); if (e && !events.some(x => x.kind === e.kind)) events.push(e); }
     if (events.length < nEv) continue;
-    if (R.force && !events.some(e => e.cut)) continue;              // level 5: one surprise changes the way itself
+    if (R.force && !events.some(e => ['cut', 'lineOut', 'delay'].includes(e.kind))) continue;              // level 5: one surprise changes the way itself
     // the trip as it will really be played: measured after the surprises that change the way
-    const cut = merge(events), E2 = graph(cut), T2 = toEmma(E2, meet.at), M2 = measure(E2, T2, start); if (!M2) continue;
+    const cut = merge(events), E2 = graph(cut, mergeW(events)), T2 = toEmma(E2, meet.at), M2 = measure(E2, T2, start); if (!M2) continue;
     if (!inR(M2.changes, R.changes) || !inR(M2.stops, R.stops)) continue;
     return { code: `${level}-${seed}`, level, seed, start, meet: meet.key, end: M2.end, best: M2.min, changes: M2.changes, stops: M2.stops, legs: M2.legs, traps: c.traps, events, cut, slack: R.slack };
   }

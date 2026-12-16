@@ -42,7 +42,7 @@ export function buildHall(def) {
   // walls with openings: a wall is a run of panels between the gaps
   const wallX = (x, gaps) => { let a = z0; for (const [g0, g1] of [...gaps, [z1, z1]]) { if (g0 > a) G.add(box(0.2, h, g0 - a, tile, x, h / 2, (a + g0) / 2, { cast: false })); a = g1; } };
   const wallZ = (z, gaps) => { let a = x0; for (const [g0, g1] of [...gaps, [x1, x1]]) { if (g0 > a) G.add(box(g0 - a, h, 0.2, tile, (a + g0) / 2, h / 2, z, { cast: false })); a = g1; } };
-  const used = Object.values(SLOTS[def.key]);
+  const SL = def.slots || SLOTS[def.key], used = Object.values(SL);
   const side = s => (used.includes(s) ? [[HALL.side - 1.5, HALL.side + 1.5]] : []);
   wallX(x0, side(0)); wallX(x1, side(4));
   wallZ(z0, [1, 2, 3].filter(s => used.includes(s)).map(s => [SLOT[s].mouth[0] - 1.5, SLOT[s].mouth[0] + 1.5]));
@@ -92,7 +92,7 @@ export function buildHall(def) {
   // the signs: one hanging over each way, facing the people coming in
   const hot = [], ways = {};
   for (const w of def.ways) {
-    const s = SLOTS[def.key][w.id], S = SLOT[s];
+    const s = SL[w.id], S = SLOT[s];
     const items = [{ arrow: S.arrow }, ...(w.routes || []).map(b => ({ b })), w.exit ? 'Exit' : '', { gap: 6 }].filter(Boolean);
     const sg = sign(1200, 240, (x, W2, H2) => { signRow(x, items, 34, 92, 80); font(x, 60, '600'); x.fillStyle = '#e4e4e4'; x.textAlign = 'left'; x.fillText(w.exit ? w.text.replace(/^Exit · /, '') : w.text, 40, 190, 1120); }, { scale: 1 / 380 });
     sg.position.set(...S.sign); G.add(sg);
@@ -103,12 +103,13 @@ export function buildHall(def) {
   }
   // the shuttle notice: yellow board on a stand at the shuttle passage, shown when the shuttle is out
   let notice = null;
-  if (ways.shuttle) {
-    const S = ways.shuttle, t = canvasTex(512, 640, (x, w, hh) => { x.fillStyle = '#ffd200'; x.fillRect(0, 0, w, hh); x.fillStyle = '#111'; x.fillRect(0, 0, w, 90); font(x, 54); x.fillStyle = '#ffd200'; x.textAlign = 'center'; x.fillText('SERVICE CHANGE', w / 2, 62); x.fillStyle = '#111'; font(x, 64); ['No', 'S Shuttle', 'today'].forEach((l, i) => x.fillText(l, w / 2, 210 + i * 86)); font(x, 38, '600'); ['Take the 7 to', 'Times Sq–42 St'].forEach((l, i) => x.fillText(l, w / 2, 490 + i * 52)); });
+  const nAt = def.noticeAt || 'shuttle', nTx = def.noticeText || { lines: ['No', 'S Shuttle', 'today'], sub: ['Take the 7 to', 'Times Sq–42 St'], label: 'no shuttle today' };
+  if (ways[nAt]) {
+    const S = ways[nAt], t = canvasTex(512, 640, (x, w, hh) => { x.fillStyle = '#ffd200'; x.fillRect(0, 0, w, hh); x.fillStyle = '#111'; x.fillRect(0, 0, w, 90); font(x, 54); x.fillStyle = '#ffd200'; x.textAlign = 'center'; x.fillText('SERVICE CHANGE', w / 2, 62); x.fillStyle = '#111'; font(x, 64); nTx.lines.forEach((l, i) => x.fillText(l, w / 2, 210 + i * 86)); font(x, 38, '600'); nTx.sub.forEach((l, i) => x.fillText(l, w / 2, 490 + i * 52)); });
     notice = new THREE.Group(); notice.position.set(S.mouth[0] + 0.9, 0, S.mouth[1] + 0.6); G.add(notice);
     notice.add(box(0.06, 1.0, 0.06, dark, 0, 0.5, 0), box(0.85, 1.06, 0.05, dark, 0, 1.45, 0));
     const f = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.0), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, color: 0xe6e6e6 })); f.position.set(0, 1.45, 0.03); notice.add(f);
-    hot.push({ key: 'notice', mesh: notice, name: 'Notice', label: '<b>Service change</b> · no shuttle today', shot: { pos: [S.mouth[0] + 0.9, 1.6, S.mouth[1] + 3.2], look: [S.mouth[0] + 0.9, 1.45, S.mouth[1] + 0.6], fov: 28 } });
+    hot.push({ key: 'notice', mesh: notice, name: 'Notice', label: `<b>Service change</b> · ${nTx.label}`, shot: { pos: [S.mouth[0] + 0.9, 1.6, S.mouth[1] + 3.2], look: [S.mouth[0] + 0.9, 1.45, S.mouth[1] + 0.6], fov: 28 } });
     notice.visible = false;
   }
   // riders crossing the hall

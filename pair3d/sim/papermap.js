@@ -5,52 +5,18 @@
 
 export const MAP_W = 2048, MAP_H = 1536;
 
-// avenues west to east, streets north to south (canvas px)
-export const AVE = { '10 Av': 170, '9 Av': 330, '8 Av': 490, '7 Av': 650, '6 Av': 810, '5 Av': 970, 'Madison Av': 1080, 'Park Av': 1190, 'Lexington Av': 1300, '3 Av': 1440, '2 Av': 1580, '1 Av': 1720 };
-export const st = n => 110 + (57 - n) * 38.8;
+// streets, routes and stations come from the one set of subway facts (net.js): the map is drawn from what the game uses
+import { AVE, st, ROUTES, STATIONS as NET } from './net.js';
+export { AVE, st, ROUTES };
 
-export const ROUTES = {
-  A: { c: '#0039a6' }, C: { c: '#0039a6' }, E: { c: '#0039a6' },
-  B: { c: '#ff6319' }, D: { c: '#ff6319' }, F: { c: '#ff6319' }, M: { c: '#ff6319' },
-  N: { c: '#fccc0a', k: '#111' }, Q: { c: '#fccc0a', k: '#111' }, R: { c: '#fccc0a', k: '#111' }, W: { c: '#fccc0a', k: '#111' },
-  1: { c: '#ee352e' }, 2: { c: '#ee352e' }, 3: { c: '#ee352e' },
-  4: { c: '#00933c' }, 5: { c: '#00933c' }, 6: { c: '#00933c' },
-  7: { c: '#b933ad' }, S: { c: '#808183' },
-};
+// the stations on the paper: name and label place from net.js (mapName '' = labelled by a twin, like the two Penn Stations)
+export const STATIONS = Object.fromEntries(Object.values(NET).filter(s => !s.off).map(s => [s.key, { name: s.mapName ?? s.name, x: s.x, y: s.y, all: s.all, ...s.lab }]));
 
-// x: express (all trains stop) or local-only stop
-export const STATIONS = {
-  times:   { name: 'Times Sq–\n42 St', x: 665, y: st(42), all: true, dx: -30, dy: -58, align: 'right' },   // up-left, tight to its own circle (not over Port Authority)
-  pa:      { name: '42 St–Port Authority', x: AVE['8 Av'], y: st(42), all: true, dx: -20, dy: 40, align: 'right' },
-  rock:    { name: '47–50 Sts–Rockefeller Ctr', x: AVE['6 Av'], y: st(48.5), all: true, dx: 22, dy: 6 },
-  bryant:  { name: '42 St–Bryant Pk', x: AVE['6 Av'], y: st(42), all: true, dx: 22, dy: 36 },
-  fifth:   { name: '5 Av', x: AVE['5 Av'], y: st(42), all: false, dx: 0, dy: 64, align: 'center' },
-  gc:      { name: 'Grand Central–42 St', x: 1250, y: st(42), all: true, dx: 22, dy: 34 },
-  herald:  { name: '34 St–Herald Sq', x: AVE['6 Av'], y: st(34), all: true, dx: 24, dy: -14 },
-  penn7:   { name: '', x: AVE['7 Av'], y: st(34), all: true, dx: 0, dy: 0 },   // one label (at 8 Av) names both Penn Station stops, like the real map
-  penn8:   { name: '34 St–\nPenn Station', x: AVE['8 Av'], y: st(34), all: true, dx: 80, dy: 36, align: 'center', size: 24 },
-  hy:      { name: '34 St–Hudson Yards', x: 230, y: st(34), all: true, dx: 0, dy: 40, align: 'center' },
-  s50a:    { name: '50 St', x: AVE['8 Av'], y: st(50), all: false, dx: -16, dy: 6, align: 'right' },
-  s50_1:   { name: '50 St', x: 590, y: st(50), all: false, dx: -16, dy: 6, align: 'right' },
-  s49:     { name: '49 St', x: 680, y: st(49), all: false, dx: 18, dy: 6 },
-  s57:     { name: '57 St–7 Av', x: 680, y: st(56.4), all: true, dx: 22, dy: 6 },
-  s51:     { name: '51 St', x: 1250, y: st(51), all: false, dx: 18, dy: 6 },
-  s59:     { name: '59 St', x: 1250, y: st(56.6), all: true, dx: 22, dy: 6 },
-  s33:     { name: '33 St', x: 1250, y: st(33), all: false, dx: 18, dy: 6 },
-  s28_6:   { name: '28 St', x: 1250, y: st(28), all: false, dx: 18, dy: 6 },
-  s23_6:   { name: '23 St', x: 1250, y: st(23), all: false, dx: 18, dy: 6 },
-  s28_1:   { name: '28 St', x: AVE['7 Av'], y: st(28), all: false, dx: -16, dy: 6, align: 'right' },
-  s23_1:   { name: '23 St', x: AVE['7 Av'], y: st(23), all: false, dx: -16, dy: 6, align: 'right' },
-  s28_r:   { name: '28 St', x: 890, y: st(28.5), all: false, dx: 18, dy: 6 },
-  s23_r:   { name: '23 St', x: AVE['5 Av'] + 10, y: st(23), all: false, dx: 18, dy: 6 },
-  s23_f:   { name: '23 St', x: AVE['6 Av'], y: st(23), all: false, dx: -16, dy: 6, align: 'right' },
-  s23_a:   { name: '23 St', x: AVE['8 Av'], y: st(23), all: false, dx: -16, dy: 6, align: 'right' },
-};
-
-// line polylines (px) with their bullets, drawn in this order
+// line polylines (px) with their bullets, drawn in this order. Each one runs through every station its routes stop at.
 export const LINES = [
   { id: 'ACE', routes: ['A', 'C', 'E'], c: '#0039a6', pts: [[AVE['8 Av'], st(57.5)], [AVE['8 Av'], st(22.4)]] },
   { id: '123', routes: ['1', '2', '3'], c: '#ee352e', pts: [[505, st(57.5)], [590, st(50)], [650, st(44)], [650, st(42)], [650, st(22.4)]] },
+  { id: 'NRW', routes: ['N', 'R', 'W'], c: '#fccc0a', pts: [[680, st(56.4)], [680, st(58.5)], [1700, st(58.5)]] },
   { id: 'NQRW', routes: ['N', 'Q', 'R', 'W'], c: '#fccc0a', pts: [[680, st(57.5)], [680, st(42)], [AVE['6 Av'], st(34)], [890, st(28.5)], [AVE['5 Av'] + 10, st(23)], [AVE['5 Av'] + 20, st(22.4)]] },
   { id: 'BDFM', routes: ['B', 'D', 'F', 'M'], c: '#ff6319', pts: [[AVE['6 Av'], st(57.5)], [AVE['6 Av'], st(22.4)]] },
   { id: '456', routes: ['4', '5', '6'], c: '#00933c', pts: [[1250, st(57.5)], [1250, st(22.4)]] },
@@ -103,7 +69,7 @@ export function drawMap(folds = 4) {
   // transfer links (black bars between linked white circles)
   x.strokeStyle = '#1a1a1a'; x.lineWidth = 12;
   const link = (a, b) => { const A = STATIONS[a], B = STATIONS[b]; x.beginPath(); x.moveTo(A.x, A.y); x.lineTo(B.x, B.y); x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 6; x.stroke(); x.strokeStyle = '#1a1a1a'; x.lineWidth = 12; };
-  link('times', 'pa'); link('bryant', 'fifth');
+  link('times', 'pa'); link('bryant', 'fifth'); link('lex59', 's59');
   // stations
   for (const id in STATIONS) {
     const s = STATIONS[id];
@@ -121,7 +87,7 @@ export function drawMap(folds = 4) {
   const tag = (routes, px, py) => routes.forEach((r, i) => drawBullet(x, px + i * 30, py, 13, r));
   tag(['A', 'C', 'E'], 396, st(55.5)); tag(['1', '2', '3'], 560, st(53.6)); tag(['N', 'Q', 'R', 'W'], 700, st(53.2));
   tag(['B', 'D', 'F', 'M'], 830, st(53.6)); tag(['4', '5', '6'], 1268, st(54)); tag(['7'], 1460, st(43.6)); tag(['S'], 960, st(43.8));
-  tag(['R', 'W'], 900, st(26.4)); tag(['1'], 590, st(25.4)); tag(['C', 'E'], 420, st(25.4)); tag(['F', 'M'], 830, st(25.4)); tag(['6'], 1268, st(25.6));
+  tag(['N', 'R', 'W'], 1560, st(58.5) + 30); tag(['R', 'W'], 900, st(26.4)); tag(['1'], 590, st(25.4)); tag(['C', 'E'], 420, st(25.4)); tag(['F', 'M'], 830, st(25.4)); tag(['6'], 1268, st(25.6));
   // title block and legend (top-left / bottom-right)
   const LX = -90, LY = 10;   // legend sits left of the E street names
   x.save(); x.translate(LX, LY);

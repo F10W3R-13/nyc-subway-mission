@@ -8,7 +8,7 @@
 // meet:     the places Emma can wait: a real address and its corner, as a map point.
 
 // avenues west to east, streets north to south (paper-map px)
-export const AVE = { '11 Av': 60, '10 Av': 170, '9 Av': 330, '8 Av': 490, '7 Av': 650, '6 Av': 810, '5 Av': 970, 'Madison Av': 1080, 'Park Av': 1190, 'Lexington Av': 1300, '3 Av': 1440, '2 Av': 1580, '1 Av': 1720 };
+export const AVE = { '10 Av': 170, '9 Av': 330, '8 Av': 490, '7 Av': 650, '6 Av': 810, '5 Av': 970, 'Madison Av': 1080, 'Park Av': 1190, 'Lexington Av': 1300, '3 Av': 1440, '2 Av': 1580, '1 Av': 1720 };
 export const st = n => 110 + (57 - n) * 38.8;
 // Broadway runs on a slant: its x at a street
 export const bway = n => (n >= 45 ? 650 - (n - 45) * (145 / 14) : n >= 34 ? 650 + (45 - n) * (160 / 11) : 810 + (34 - n) * (160 / 11));
@@ -54,9 +54,9 @@ export const STATIONS = {
     ex: [['W 49 St & 7 Av', A('7 Av', 49)], ['W 47 St & 7 Av', A('7 Av', 47)]] },
   s57:    { name: '57 St–7 Av', say: '57th Street–7th Avenue', x: 680, y: st(56.4), all: true, cx: 's57', lab: { dx: 22, dy: 6 },
     ex: [['W 57 St & 7 Av', A('7 Av', 57)], ['W 55 St & 7 Av', A('7 Av', 55)]] },
-  fifth59: { name: '5 Av/59 St', say: '5th Avenue–59th Street', x: AVE['5 Av'], y: st(57.6), all: false, cx: 'fifth59', lab: { dx: 0, dy: -24, align: 'center' },
+  fifth59: { name: '5 Av/59 St', say: '5th Avenue–59th Street', x: AVE['5 Av'], y: st(58.5), all: false, cx: 'fifth59', lab: { dx: 0, dy: -26, align: 'center' },
     ex: [['E 59 St & 5 Av', A('5 Av', 57.6)], ['E 60 St & 5 Av', A('5 Av', 57.8)]] },
-  lex59:  { name: 'Lexington Av/59 St', mapName: '', say: 'Lexington Avenue–59th Street', x: 1285, y: st(57.2), all: true, cx: 's59', lab: { dx: 0, dy: 0 },
+  lex59:  { name: 'Lexington Av/59 St', mapName: '', say: 'Lexington Avenue–59th Street', x: 1250, y: st(58.5), all: true, cx: 's59', lab: { dx: 0, dy: 0 },
     ex: [['E 59 St & Lexington Av', A('Lexington Av', 57.2)], ['E 60 St & 3 Av', A('3 Av', 57.4)]] },
   s59:    { name: 'Lexington Av–59 St', mapName: '59 St', say: '59th Street', x: 1250, y: st(56.6), all: true, cx: 's59', lab: { dx: 22, dy: 10 },
     ex: [['E 59 St & Lexington Av', A('Lexington Av', 57.2)], ['E 58 St & Lexington Av', A('Lexington Av', 56.6)]] },
