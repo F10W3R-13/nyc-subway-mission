@@ -96,3 +96,5 @@ module.exports = async (req, res) => {
 module.exports._cfg = CFG;
 module.exports._validate = validate;
 module.exports._read = readRequest;
+module.exports._prompt = buildPrompt;
+module.exports._system = SYSTEM;

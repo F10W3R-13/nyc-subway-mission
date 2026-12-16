@@ -40,5 +40,24 @@ module.exports = async (req, res) => {
       report: await run("report", { names: { A: "Mina", B: "Joon" }, turns, steps: [{ n: 1, who: "A", text: "downtown" }], events: [], seconds: 300, mission: { goal: "Meet Emma at 5 Av & W 34 St" } }),
     };
   }
-  res.status(200).json({ key: true, model, results, ...(real ? { real } : {}) });
+  // ?diag=scene|report[&effort=none|low][&model=...][&max=n]: one raw call on the Go path with that prompt, to see why it is slow or bad
+  let diag;
+  if (req.query && req.query.diag) {
+    const name = req.query.diag === "report" ? "report" : "scene", h = require("./" + name + ".js");
+    const turns = [{ who: "A", text: "Which way do we go, uptown or downtown?" }, { who: "B", text: "Emma is on 34th Street, so downtown." }, { who: "A", text: "Okay, let's go downtown." }];
+    const prompt = name === "report"
+      ? h.buildPrompt(h.readRequest({ names: { A: "Mina", B: "Joon" }, turns, steps: [{ n: 1, who: "A", text: "downtown" }], events: [], seconds: 300, mission: { goal: "Meet Emma" } }))
+      : h._prompt(h._read({ names: { A: "Mina", B: "Joon" }, turns, scene: { id: "stairs", question: "Which platform?", situation: "Two staircases: Uptown and Downtown.", options: [{ id: "uptown", label: "Uptown", keys: ["uptown"] }, { id: "downtown", label: "Downtown", keys: ["downtown"] }], events: [] } }));
+    const body = { model: String(req.query.model || model), max_tokens: +req.query.max || (name === "report" ? 1500 : 600), temperature: 0.3,
+      messages: [{ role: "system", content: name === "report" ? h.SYSTEM : h._system }, { role: "user", content: prompt }] };
+    if (req.query.effort) body.reasoning_effort = String(req.query.effort);
+    if (req.query.nothink) body.thinking = { type: "disabled" };
+    const t0 = Date.now();
+    try {
+      const r = await fetch(ENDPOINTS[1], { method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${process.env.OPENCODE_API_KEY}`, "x-opencode-session": "diag-" + t0 }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({})); const c = j.choices && j.choices[0] || {}, m = c.message || {};
+      diag = { status: r.status, ms: Date.now() - t0, finish: c.finish_reason, usage: j.usage, contentLen: (m.content || "").length, reasoningLen: (m.reasoning_content || m.reasoning || "").length, head: String(m.content || "").slice(0, 300), tail: String(m.content || "").slice(-120), err: j.error ? String(j.error.message || j.error).slice(0, 200) : undefined };
+    } catch (e) { diag = { error: String(e.message).slice(0, 100), ms: Date.now() - t0 }; }
+  }
+  res.status(200).json({ key: true, model, results, ...(real ? { real } : {}), ...(diag ? { diag } : {}) });
 };

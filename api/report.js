@@ -180,3 +180,5 @@ module.exports.sanitize = sanitize;
 module.exports.fallbackReport = fallbackReport;
 module.exports.readRequest = readRequest;
 module.exports.PHRASES = PHRASES;
+module.exports.buildPrompt = buildPrompt;
+module.exports.SYSTEM = SYSTEM;
