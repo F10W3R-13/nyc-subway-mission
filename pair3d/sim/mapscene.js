@@ -9,8 +9,9 @@ export function buildMap() {
 // ======================= scene 1: the paper map on a table =======================
 const mapScene = new THREE.Scene();
 mapScene.background = new THREE.Color(0x8fcdc4);
-mapScene.add(new THREE.HemisphereLight(0xe6f4f2, 0x9a8a70, 1.7));
-const sun = new THREE.DirectionalLight(0xffe2bd, 2.4); sun.position.set(-8, 14, 7); sun.castShadow = true;
+mapScene.userData.env = 0.08;   // the paper is white: keep the light low enough that the print stays dark on it
+mapScene.add(new THREE.HemisphereLight(0xf2f6f5, 0xb5a78e, 0.5));
+const sun = new THREE.DirectionalLight(0xffe9cc, 0.72); sun.position.set(-8, 14, 7); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 12, bottom: -12, near: 1, far: 40 }); sun.shadow.bias = -0.0015; sun.shadow.radius = 4;
 mapScene.add(sun);
 const table = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), lam(0x8fcdc4)); table.rotation.x = -Math.PI / 2; table.receiveShadow = true; mapScene.add(table);

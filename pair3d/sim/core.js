@@ -23,7 +23,7 @@ const maxRatio = () => RECORD ? 1 : Math.max(1, Math.min(devicePixelRatio, 1.5, 
 renderer.setPixelRatio(maxRatio());
 renderer.setSize(W(), H());
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.1;
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.88;   // keeps colours as saturated as they were painted
 document.getElementById('stage').appendChild(renderer.domElement);
 export const camera = new THREE.PerspectiveCamera(32, W() / H(), 0.1, 400);
 
@@ -194,7 +194,8 @@ Object.assign(outline, { edgeStrength: 3.2, edgeGlow: 0, edgeThickness: 1.2, pul
 export function setOutline(objs) { const a = objs || []; if (a.length === outline.selectedObjects.length && a.every((o, i) => o === outline.selectedObjects[i])) return; outline.selectedObjects = a; }
 export const bloom = new UnrealBloomPass(new THREE.Vector2(W(), H()), 0.3, 0.55, 0.9); composer.addPass(bloom);
 composer.addPass(new OutputPass());
-export function show(scene) { active.scene = scene; camera.near = scene.userData.near ?? 0.3; camera.updateProjectionMatrix(); rp.scene = scene; outline.renderScene = scene; outline.selectedObjects = []; if (gtao) gtao.scene = scene; scene.userData.onShow?.(); }
+export function show(scene) { active.scene = scene; if (!scene.environment) { scene.environment = envMap; scene.environmentIntensity = scene.userData.env ?? 0.35; }   // soft reflections: steel reads as steel
+  camera.near = scene.userData.near ?? 0.3; camera.updateProjectionMatrix(); rp.scene = scene; outline.renderScene = scene; outline.selectedObjects = []; if (gtao) gtao.scene = scene; scene.userData.onShow?.(); }
 
 function step(dt) {
   dt *= clock.scale;
