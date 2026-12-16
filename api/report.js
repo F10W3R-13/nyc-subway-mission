@@ -4,9 +4,9 @@
 const { gate, clean, norm, findQuote, okWho, cleanTurns, wordShare, callLLM, errCode } = require("./_ai");
 
 const CFG = { timeoutMs: 150000, retryMs: 45000 }; // tests shorten this
-// The report is the AI's main job, so it gets the strongest model and time to think: V4 Pro with high thinking
-// (~45 s for a short game, measured 12-17). If that fails, V4.1 Flash with a little thinking, then the rule report.
-const MODEL = () => process.env.REPORT_MAIN || "deepseek-v4-pro";
+// The report is the AI's main job, so it gets time to think: V4.1 Flash with high thinking and a large token budget.
+// If that fails, the same model with low thinking, then the rule report.
+const MODEL = () => process.env.REPORT_MAIN || "deepseek-v4.1-flash";
 const BACKUP = () => process.env.REPORT_BACKUP || "deepseek-v4.1-flash";
 const LIMITS = { turns: 120, turnChars: 300, totalChars: 20000 };
 // The mission's target phrases, with a loose matcher each.

@@ -28,16 +28,15 @@ module.exports = async (req, res) => {
   let real;
   if (req.query && req.query.real) {
     const run = async (name, body) => {
-      const h = require("./" + name + ".js"), cfg = h._cfg || h.CFG, keep = cfg ? cfg.timeoutMs : 0; if (cfg) cfg.timeoutMs = 40000;
+      const h = require("./" + name + ".js");
       const t0 = Date.now(); let out = null;
       await h({ method: "POST", body: { code, ...body } }, { setHeader() {}, status() { return this; }, json(j) { out = j; } });
-      if (cfg) cfg.timeoutMs = keep;
       return { ms: Date.now() - t0, ok: !!out && !out.fallback, keys: out ? Object.keys(out).slice(0, 8) : [] };
     };
     const turns = [{ who: "A", text: "Which way do we go, uptown or downtown?" }, { who: "B", text: "Emma is on 34th Street, so downtown." }, { who: "A", text: "Okay, let's go downtown." }];
     real = {
-      scene: await run("scene", { names: { A: "Mina", B: "Joon" }, turns, scene: { id: "stairs", question: "Which platform?", situation: "Two staircases: Uptown and Downtown.", options: [{ id: "uptown", label: "Uptown", keys: ["uptown"] }, { id: "downtown", label: "Downtown", keys: ["downtown"] }], events: [] } }),
-      report: await run("report", { names: { A: "Mina", B: "Joon" }, turns, steps: [{ n: 1, who: "A", text: "downtown" }], events: [], seconds: 300, mission: { goal: "Meet Emma at 5 Av & W 34 St" } }),
+      scene: req.query.real === "report" ? undefined : await run("scene", { names: { A: "Mina", B: "Joon" }, turns, scene: { id: "stairs", question: "Which platform?", situation: "Two staircases: Uptown and Downtown.", options: [{ id: "uptown", label: "Uptown", keys: ["uptown"] }, { id: "downtown", label: "Downtown", keys: ["downtown"] }], events: [] } }),
+      report: req.query.real === "scene" ? undefined : await run("report", { names: { A: "Mina", B: "Joon" }, turns, steps: [{ n: 1, who: "A", text: "downtown" }], events: [], seconds: 300, mission: { goal: "Meet Emma at 5 Av & W 34 St" } }),
     };
   }
   // ?diag=scene|report[&effort=none|low][&model=...][&max=n]: one raw call on the Go path with that prompt, to see why it is slow or bad
@@ -82,12 +81,22 @@ module.exports = async (req, res) => {
       const r = sc._read({ names: { A: "Mina", B: "Joon" }, turns: lines.map(([who, text]) => ({ who, text })), scene });
       const t0 = Date.now();
       try {
+        if (req.query.judge === "jev") {
+          const j = await require("./_jev.js").jevJudge(r, { timeoutMs: 15000 });
+          if (!j) return { ms: 0, ok: false, err: "no TYPESAFE_API_KEY" };
+          const agreedJ = !!j.choice && j.agreedP >= 0.5;
+          return { ms: Date.now() - t0, ok: (j.choice || null) === want && agreedJ === agreed, got: [j.choice, +j.agreedP.toFixed(2), +j.confidence.toFixed(2)], want: [want, agreed] };
+        }
+        if (req.query.judge === "both") {
+          let out = null; await sc({ method: "POST", body: { code, names: { A: "Mina", B: "Joon" }, turns: lines.map(([who, text]) => ({ who, text })), scene } }, { setHeader() {}, status() { return this; }, json(x) { out = x; } });
+          return { ms: Date.now() - t0, ok: !!out && !out.fallback && (out.choice || null) === want && !!out.agreed === agreed, got: [out && out.choice, out && out.agreed, out && out.judge], want: [want, agreed] };
+        }
         const out = sc._validate(await callLLM({ model: bm, system: sc._system, prompt: sc._prompt(r), temperature: 0.2, maxTokens: effort === "none" ? 600 : 3000, timeoutMs: 40000, effort }), r);
         return { ms: Date.now() - t0, ok: (out.choice || null) === want && !!out.agreed === agreed, got: [out.choice, out.agreed], want: [want, agreed] };
       } catch (e) { return { ms: Date.now() - t0, ok: false, err: String(e.message).slice(0, 40) }; }
     }));
     const ms = runs.map(x => x.ms).sort((a, b) => a - b);
-    bench = { model: bm, effort, correct: runs.filter(x => x.ok).length + "/" + runs.length, medianMs: ms[ms.length >> 1], maxMs: ms[ms.length - 1], runs };
+    bench = { judge: req.query.judge || "llm", model: bm, effort, correct: runs.filter(x => x.ok).length + "/" + runs.length, medianMs: ms[ms.length >> 1], maxMs: ms[ms.length - 1], runs };
   }
-  res.status(200).json({ key: true, model, results, ...(real ? { real } : {}), ...(diag ? { diag } : {}), ...(bench ? { bench } : {}) });
+  res.status(200).json({ key: true, typesafeKey: !!process.env.TYPESAFE_API_KEY, model, results, ...(real ? { real } : {}), ...(diag ? { diag } : {}), ...(bench ? { bench } : {}) });
 };
