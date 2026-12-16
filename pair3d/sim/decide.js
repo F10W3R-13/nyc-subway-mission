@@ -6,6 +6,12 @@ import { runOf, exitWalk } from './route.js';
 import { routesRe } from './plan.js';
 import { D } from './mission.js';
 import { BETWEEN } from './plan.js';
+import { intro as paIntro, arrive as paArrive } from './pa-say.js';
+// the announcement of the train on the wrong-way platform: the same words as every other train, so it has a recording
+function upPA(st, line, route, dir) {
+  const run = runOf(line, route, dir), nx = run[run.indexOf(st) + 1];
+  return nx ? paIntro(route, line, dir, nx) : paArrive(st, route, true);
+}
 
 const reg = d => (D[d.id] = d);
 const join = rs => rs.join(' ');
@@ -54,7 +60,7 @@ export function platformDef(st, line, main, r = Math.random, trap = null) {
     exRoutes: M.ex.pass ? M.exRoutes : M.exRoutes.filter(q => here.includes(q)), exText: M.ex.pass ? 'Express · these trains do not stop here' : 'Next stop ' + next(M.ex.route, main),
     lcRoutes: M.lcRoutes, lcText: 'Every stop · ' + every(M.lc.route, main), expressNext: next(M.ex.route, main), localStops: every(M.lc.route, main),
     downName: L.dir[main], upName: L.dir[other(main)], other: o2,
-    up: `This is ${aTrain(O.lc.route, O.lc.dest, 'Local', line)}. The next stop is ${STATIONS[runOf(line, O.lc.route, other(main))[runOf(line, O.lc.route, other(main)).indexOf(st) + 1]]?.say || upNext}.`, upNext,
+    up: upPA(st, line, O.lc.route, other(main)), upNext,
     kind: `${st}|${line}|${main}`, T: { ex: M.ex, lc: M.lc, upEx: { ...O.ex, sub: 'Uptown' }, upLc: { ...O.lc, sub: 'Uptown' }, clock },
   };
 }
