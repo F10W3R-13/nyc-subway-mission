@@ -81,12 +81,22 @@ module.exports = async (req, res) => {
       const r = sc._read({ names: { A: "Mina", B: "Joon" }, turns: lines.map(([who, text]) => ({ who, text })), scene });
       const t0 = Date.now();
       try {
+        if (req.query.judge === "jev") {
+          const j = await require("./_jev.js").jevJudge(r, { timeoutMs: 15000 });
+          if (!j) return { ms: 0, ok: false, err: "no TYPESAFE_API_KEY" };
+          const agreedJ = !!j.choice && j.agreedP >= 0.5;
+          return { ms: Date.now() - t0, ok: (j.choice || null) === want && agreedJ === agreed, got: [j.choice, +j.agreedP.toFixed(2), +j.confidence.toFixed(2)], want: [want, agreed] };
+        }
+        if (req.query.judge === "both") {
+          let out = null; await sc({ method: "POST", body: { code, names: { A: "Mina", B: "Joon" }, turns: lines.map(([who, text]) => ({ who, text })), scene } }, { setHeader() {}, status() { return this; }, json(x) { out = x; } });
+          return { ms: Date.now() - t0, ok: !!out && !out.fallback && (out.choice || null) === want && !!out.agreed === agreed, got: [out && out.choice, out && out.agreed, out && out.judge], want: [want, agreed] };
+        }
         const out = sc._validate(await callLLM({ model: bm, system: sc._system, prompt: sc._prompt(r), temperature: 0.2, maxTokens: effort === "none" ? 600 : 3000, timeoutMs: 40000, effort }), r);
         return { ms: Date.now() - t0, ok: (out.choice || null) === want && !!out.agreed === agreed, got: [out.choice, out.agreed], want: [want, agreed] };
       } catch (e) { return { ms: Date.now() - t0, ok: false, err: String(e.message).slice(0, 40) }; }
     }));
     const ms = runs.map(x => x.ms).sort((a, b) => a - b);
-    bench = { model: bm, effort, correct: runs.filter(x => x.ok).length + "/" + runs.length, medianMs: ms[ms.length >> 1], maxMs: ms[ms.length - 1], runs };
+    bench = { judge: req.query.judge || "llm", model: bm, effort, correct: runs.filter(x => x.ok).length + "/" + runs.length, medianMs: ms[ms.length >> 1], maxMs: ms[ms.length - 1], runs };
   }
-  res.status(200).json({ key: true, model, results, ...(real ? { real } : {}), ...(diag ? { diag } : {}), ...(bench ? { bench } : {}) });
+  res.status(200).json({ key: true, typesafeKey: !!process.env.TYPESAFE_API_KEY, model, results, ...(real ? { real } : {}), ...(diag ? { diag } : {}), ...(bench ? { bench } : {}) });
 };
