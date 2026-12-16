@@ -1,14 +1,14 @@
 // GET /api/stt-token?code=CLASSCODE -> {provider, token}
 // Mints a short-lived AssemblyAI streaming token so the API key never reaches the browser.
-// The class code keeps strangers from spending our credit.
+// The class code (or a team code from /teacher.html) keeps strangers from spending our credit.
+const { checkCode } = require("./_store");
 const TOKEN_URL = "https://streaming.assemblyai.com/v3/token";
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "GET") return res.status(405).json({ error: "method" });
-  if (!process.env.ASSEMBLYAI_API_KEY || !process.env.CLASS_CODE) return res.status(500).json({ error: "not_configured" });
-  const code = String((req.query && req.query.code) || "").trim().toLowerCase();
-  if (code !== String(process.env.CLASS_CODE).trim().toLowerCase()) return res.status(401).json({ error: "code" });
+  if (!process.env.ASSEMBLYAI_API_KEY) return res.status(500).json({ error: "not_configured" });
+  if (!(await checkCode(req.query && req.query.code))) return res.status(401).json({ error: "code" });
   try {
     // 60 s to open the socket; a session may run 1 h. A hard level with real talk runs past 15 min,
     // and the client opens a new session with a new token if one ends anyway.

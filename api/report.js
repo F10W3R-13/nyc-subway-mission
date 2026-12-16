@@ -1,6 +1,7 @@
 // POST /api/report — the AI coach for pair3d (contract: pair3d/SPEC.md).
 // The LLM writes short, friendly feedback; we keep only real quotes and cap everything.
 // If the LLM fails we still answer 200 with a plain report built from simple counts and phrase matches.
+const store = require("./_store");
 const { gate, clean, norm, findQuote, okWho, cleanTurns, wordShare, callLLM, errCode } = require("./_ai");
 
 const CFG = { timeoutMs: 150000, retryMs: 45000 }; // tests shorten this
@@ -172,22 +173,38 @@ function sanitize(raw, q) {
 }
 
 module.exports = async (req, res) => {
-  const body = gate(req, res);
+  const body = await gate(req, res);
   if (!body) return;
   if (Array.isArray(body.turns) && body.turns.length > 400) return res.status(413).json({ error: "too_large" });
   const q = readRequest(body);
-  if (!q.turns.length) return res.status(200).json(fallbackReport(q));
+  const send = async rep => { if (body._team && !(body.result && body.result.mode === "demo")) await saveForTeacher(body._team, body, q, rep); res.status(200).json(rep); };
+  if (!q.turns.length) return send(fallbackReport(q));
+  let rep;
   try {
     const ask = (model, effort, timeoutMs) => callLLM({ model, system: SYSTEM, prompt: buildPrompt(q), temperature: 0.4, maxTokens: 16000, timeoutMs, effort });
     let raw;
     try { raw = await ask(MODEL(), "high", CFG.timeoutMs); }
     catch (e) { console.error("report", errCode(e), "retry"); raw = await ask(BACKUP(), "low", CFG.retryMs); }
-    res.status(200).json(sanitize(raw, q));
+    rep = sanitize(raw, q);
   } catch (e) {
     console.error("report", errCode(e));
-    res.status(200).json(fallbackReport(q));
+    rep = fallbackReport(q);
   }
+  return send(rep);
 };
+
+// A team code was used: keep the trip and its report for the teacher page. A failed save never blocks the report.
+async function saveForTeacher(team, body, q, rep) {
+  const r = body.result && typeof body.result === "object" ? body.result : {};
+  const num = (v, lo, hi) => { const n = Math.round(+v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : null; };
+  const rec = {
+    names: q.names, level: q.level, seconds: q.seconds, turns: q.turns, legs: q.legs, events: q.events, report: rep,
+    result: { stars: num(r.stars, 0, 3), late: num(r.late, -120, 240), wrong: num(r.wrong, 0, 50), arrive: clean(r.arrive, 12),
+      trip: clean(r.trip, 24), shareA: num(r.shareA, 0, 100), mode: clean(r.mode, 8) },
+  };
+  try { await Promise.race([store.saveResult(team, rec), new Promise((_, no) => setTimeout(() => no(new Error("save_timeout")), 8000))]); }
+  catch (e) { console.error("report save", e && e.message); }
+}
 module.exports.CFG = CFG;
 module.exports.sanitize = sanitize;
 module.exports.fallbackReport = fallbackReport;

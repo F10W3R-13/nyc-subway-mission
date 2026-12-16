@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Subway Mission · 교사용</title>
+<style>
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; margin: 0; background: #f5f5f2; color: #222; }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 22px; margin: 0 0 16px; } h2 { font-size: 18px; margin: 28px 0 10px; } h3 { font-size: 15px; margin: 14px 0 6px; }
+  .box { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 14px 16px; margin: 10px 0; }
+  input, button { font: inherit; padding: 6px 10px; border: 1px solid #bbb; border-radius: 6px; }
+  button { background: #fff; cursor: pointer; } button.go { background: #1d4ed8; border-color: #1d4ed8; color: #fff; } button.del { color: #b91c1c; border-color: #e5b4b4; }
+  table { border-collapse: collapse; width: 100%; background: #fff; } th, td { border-bottom: 1px solid #e5e5e5; padding: 7px 8px; text-align: left; vertical-align: top; }
+  th { font-size: 13px; color: #666; font-weight: 600; } tr.row { cursor: pointer; } tr.row:hover { background: #f0f4ff; }
+  .codes { display: flex; flex-wrap: wrap; gap: 8px; } .codes span { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 6px 10px; }
+  .codes b { font: 600 18px ui-monospace, Consolas, monospace; letter-spacing: 1px; margin-left: 6px; }
+  .muted { color: #777; font-size: 13px; } .err { color: #b91c1c; } .cls { cursor: pointer; } .cls:hover { border-color: #1d4ed8; }
+  .detail td { background: #fafafa; } .log p { margin: 2px 0; } .log b { display: inline-block; min-width: 70px; }
+  ul { margin: 4px 0 8px; padding-left: 20px; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Subway Mission · 교사용 화면</h1>
+
+  <section id="login" class="box">
+    <form id="loginF">비밀번호 <input id="pin" type="password" autocomplete="current-password" autofocus> <button class="go">들어가기</button> <span id="loginE" class="err"></span></form>
+  </section>
+
+  <section id="home" hidden>
+    <div class="box">
+      <form id="newF">새 반 만들기: 이름 <input id="cname" placeholder="예: 3학년 2반" size="16"> 팀 수 <input id="cteams" type="number" min="1" max="40" value="10" style="width:5em"> <button class="go">팀 코드 만들기</button> <span id="newE" class="err"></span></form>
+      <p class="muted">팀마다 6자리 코드가 하나씩 나옵니다. 학생은 게임 시작 화면의 코드 칸에 자기 팀 코드를 넣고 플레이합니다. 판이 끝나면 결과와 AI 피드백이 이 화면에 저장됩니다. 공용 코드로 한 판은 저장되지 않습니다.</p>
+    </div>
+    <h2>반 목록</h2>
+    <div id="classes"><p class="muted">불러오는 중…</p></div>
+  </section>
+
+  <section id="cls" hidden>
+    <p><button id="backB">← 반 목록</button> <button id="reloadB">새로고침</button></p>
+    <h2 id="clsT"></h2>
+    <div class="codes" id="codes"></div>
+    <p class="muted">게임 주소: <span id="gameUrl"></span> · 링크 끝에 <code>?code=팀코드</code>를 붙이면 코드가 미리 들어갑니다.</p>
+    <h2>결과 <span id="cnt" class="muted"></span></h2>
+    <div id="results"></div>
+    <h2>삭제</h2>
+    <p class="muted">학생들이 한 말이 글로 저장되어 있습니다. 수업 평가가 끝나면 지워 주세요. 이 반의 팀 코드와 결과가 모두 지워지고 되돌릴 수 없습니다.</p>
+    <button id="delB" class="del">이 반과 결과 모두 삭제</button>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let PIN = sessionStorage.getItem('teacherPin') || '', CUR = null;
+async function api(action, extra) {
+  const r = await fetch('/api/teacher', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: PIN, action, ...extra }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'http_' + r.status);
+  return j;
+}
+const show = id => ['login', 'home', 'cls'].forEach(k => ($(k).hidden = k !== id));
+const when = s => new Date(s).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+$('loginF').onsubmit = async e => { e.preventDefault(); PIN = $('pin').value; await home(); };
+async function home() {
+  try {
+    const { classes } = await api('classes');
+    sessionStorage.setItem('teacherPin', PIN); show('home'); $('loginE').textContent = '';
+    $('classes').innerHTML = classes.length ? classes.map(c => `<div class="box cls" data-id="${esc(c.id)}"><b>${esc(c.name)}</b> <span class="muted">· 팀 ${c.teams.length}개 · ${when(c.created)}</span></div>`).join('') : '<p class="muted">아직 만든 반이 없습니다.</p>';
+    $('classes').querySelectorAll('.cls').forEach(d => (d.onclick = () => openClass(d.dataset.id)));
+  } catch (e) {
+    show('login'); sessionStorage.removeItem('teacherPin');
+    $('loginE').textContent = e.message === 'pin' ? '비밀번호가 맞지 않습니다.' : PIN ? '서버에 연결하지 못했습니다 (' + e.message + ').' : '';
+  }
+}
+$('newF').onsubmit = async e => {
+  e.preventDefault(); $('newE').textContent = '';
+  try { const { class: c } = await api('create', { name: $('cname').value, teams: +$('cteams').value }); $('cname').value = ''; openClass(c.id); }
+  catch (err) { $('newE').textContent = '만들지 못했습니다 (' + err.message + ').'; }
+};
+
+async function openClass(id) {
+  show('cls'); $('results').innerHTML = '<p class="muted">불러오는 중…</p>';
+  let data; try { data = await api('results', { classId: id }); } catch (e) { $('results').innerHTML = `<p class="err">불러오지 못했습니다 (${esc(e.message)}).</p>`; return; }
+  CUR = data.class; const res = data.results;
+  $('clsT').textContent = CUR.name;
+  $('codes').innerHTML = CUR.teams.map(t => `<span>${t.n}팀<b>${esc(t.code)}</b></span>`).join('');
+  $('gameUrl').textContent = location.origin + '/pair3d/dist/sim.html';
+  $('cnt').textContent = `(${res.length}판)`;
+  if (!res.length) { $('results').innerHTML = '<p class="muted">아직 끝난 판이 없습니다. 학생이 결과 화면까지 가면 여기에 나옵니다.</p>'; return; }
+  $('results').innerHTML = `<table><thead><tr><th>팀</th><th>시각</th><th>이름</th><th>난이도</th><th>결과</th><th>걸린 시간</th><th>말한 비율</th><th>AI 한줄평</th></tr></thead><tbody>${res.map((r, i) => {
+    const x = r.result || {}, lateTxt = x.late == null ? '' : x.late > 0 ? `${x.late}분 늦음` : `${-x.late}분 일찍`;
+    const share = x.shareA == null ? '' : `${esc(r.names.A)} ${x.shareA}% · ${esc(r.names.B)} ${100 - x.shareA}%`;
+    return `<tr class="row" data-i="${i}"><td>${r.team}팀</td><td>${when(r.at)}</td><td>${esc(r.names.A)}, ${esc(r.names.B)}</td><td>${r.level ?? ''}</td><td>${x.stars != null ? '★'.repeat(x.stars) : ''} ${lateTxt}${x.wrong ? ` · 잘못 간 길 ${x.wrong}` : ''}</td><td>${r.seconds ? Math.round(r.seconds / 60) + '분' : ''}</td><td>${share}</td><td>${esc(r.report && r.report.headline)}</td></tr>`;
+  }).join('')}</tbody></table>`;
+  $('results').querySelectorAll('tr.row').forEach(tr => (tr.onclick = () => toggle(tr, res[+tr.dataset.i])));
+}
+function toggle(tr, r) {
+  if (tr.nextElementSibling && tr.nextElementSibling.classList.contains('detail')) { tr.nextElementSibling.remove(); return; }
+  const rep = r.report || {}, nm = w => r.names[w] || w;
+  const pl = w => { const p = (rep.players && rep.players[w]) || {}; const n = p.next || {};
+    return `<div><h3>${esc(nm(w))}</h3><b>잘한 점</b><ul>${(p.good || []).map(g => `<li>${esc(g)}</li>`).join('')}</ul><b>다음에 해 볼 것</b><p>${esc(n.text)}${n.example ? `<br>“${esc(n.example)}”` : ''}${n.ko ? `<br><span class="muted">${esc(n.ko)}</span>` : ''}</p></div>`; };
+  const x = r.result || {};
+  const html = `<td colspan="8">
+    <p class="muted">여정 ${esc(x.trip)} · 도착 ${esc(x.arrive)} · ${x.mode === 'mic' ? '마이크' : x.mode === 'keys' ? '타이핑' : esc(x.mode)}${rep.fallback ? ' · AI 코치 대신 간단 피드백' : ''}</p>
+    <p>${esc(rep.teamwork)}</p>
+    <div class="two">${pl('A')}${pl('B')}</div>
+    ${(rep.better || []).length ? `<h3>더 좋게 말하기</h3><ul>${rep.better.map(b => `<li>${esc(b.said)} → <b>${esc(b.better)}</b> <span class="muted">${esc(b.why)}</span></li>`).join('')}</ul>` : ''}
+    ${(rep.phrasesUsed || []).length ? `<p><b>쓴 표현:</b> ${rep.phrasesUsed.map(esc).join(' · ')}</p>` : ''}
+    ${(r.legs || []).length ? `<h3>지나온 길</h3><ul>${r.legs.map(l => `<li>${l.ok ? '✓' : '↺'} ${esc(l.text)}${l.cost ? ` (+${l.cost}분)` : ''}</li>`).join('')}</ul>` : ''}
+    <h3>나눈 대화 (${(r.turns || []).length}줄)</h3><div class="log">${(r.turns || []).map(t => `<p><b>${esc(nm(t.who))}</b> ${esc(t.text)}</p>`).join('')}</div></td>`;
+  const d = document.createElement('tr'); d.className = 'detail'; d.innerHTML = html; tr.after(d);
+}
+$('backB').onclick = home;
+$('reloadB').onclick = () => CUR && openClass(CUR.id);
+$('delB').onclick = async () => {
+  if (!CUR || !confirm(`"${CUR.name}"의 팀 코드와 결과를 모두 지울까요? 되돌릴 수 없습니다.`)) return;
+  try { await api('delete', { classId: CUR.id }); home(); } catch (e) { alert('지우지 못했습니다 (' + e.message + ').'); }
+};
+if (PIN) home();
+</script>
+</body>
+</html>
