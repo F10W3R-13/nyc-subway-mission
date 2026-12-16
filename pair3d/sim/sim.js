@@ -1257,7 +1257,7 @@ async function runTrip() {
   TR = TRN && TRN.level === LV && !Q.get('trip') ? TRN : drawFor(LV); TRN = null; warmFor = 0;
   if (!TR) { showToast('Could not plan a trip. Try another level.'); return; }
   TRR = rngT(TR.seed * 31 + 7); TR.events.forEach(e => (e.done = false));
-  G.meet = TR.meet; CUT = { lines: [], routes: {} }; WAITS = {};
+  G.meet = TR.meet; CUT = { lines: [], routes: {} }; WAITS = {}; D.pay.best = 'tap';
   for (const e of TR.events) if (e.kind === 'lineOut') CUT.lines.push(e.line);   // known from the start: Emma warns them
   relearn();
   const L0 = TR.legs[0], S0 = L0.at, def0 = platformOf(S0, L0.line, bestDir(S0, L0.line), trapAt(S0, L0.line, L0.dir));
