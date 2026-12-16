@@ -23,7 +23,7 @@ async function play(browser, level, code, tag) {
     const d = state.decision; if (d !== prev) { polls = 0; prev = d; } if (!d) continue;
     if (++polls > 120) { errs.push(`stuck at ${d}`); break; }
     if (polls < 4) continue;
-    if (polls === 4) { order.push(d); if (process.env.SNAP) await p.screenshot({ path: `${process.env.SNAP}/${state.trip}_${tag}_${String(order.length).padStart(2, '0')}_${d.replace(/[|]/g, '-')}.jpg`, type: 'jpeg', quality: 70 }); }
+    if (polls === 4) { order.push(d); if (process.env.V) console.log(`  ${t}s ${state.trip} ${d} -> ${state.best}`); if (process.env.SNAP) await p.screenshot({ path: `${process.env.SNAP}/${state.trip}_${tag}_${String(order.length).padStart(2, '0')}_${d.replace(/[|]/g, '-')}.jpg`, type: 'jpeg', quality: 70 }); }
     let o = state.best || (state.opts || [])[0];
     if (tag === 'bad' && !seen[d] && order.length % 2 === 0 && order.length <= 8 && !/^(pay|lost|hold)/.test(d)) { const w = (state.opts || []).filter(x => x !== state.best && x !== 'back'); if (w.length) o = w[0]; }
     const how = await p.evaluate(o => {
