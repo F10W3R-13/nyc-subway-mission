@@ -28,11 +28,10 @@ async function listAll(prefix) {
 }
 async function delPaths(paths) { for (let i = 0; i < paths.length; i += 100) await blob().del(paths.slice(i, i + 100)); }
 
-// Codes students type: 6 letters/digits without look-alikes (0/o, 1/l/i).
-const ABC = "abcdefghjkmnpqrstuvwxyz23456789";
-const newCode = () => Array.from(crypto.randomBytes(6), b => ABC[b % ABC.length]).join("");
+// Codes students type: 4 digits, 1000-9999 (no leading zero, so nothing gets lost when typed or copied).
+const newCode = () => String(1000 + crypto.randomInt(9000));
 const normCode = s => String(s || "").trim().toLowerCase();
-const okShape = c => /^[a-z0-9]{6}$/.test(c);
+const okShape = c => /^[0-9]{4}$/.test(c);
 
 // code -> {classId, n} or null. Cached per warm instance for a few minutes: the game checks the code on every AI call.
 const cache = new Map(), TTL = 5 * 60 * 1000;
@@ -59,7 +58,7 @@ async function checkCode(code) {
 async function createClass(name, teams) {
   const id = new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-" + crypto.randomBytes(3).toString("hex");
   const list = [];
-  for (let n = 1; n <= teams; n++) {
+  for (let n = 1; n <= teams; n++) {   // 9000 codes in all; classes are deleted after grading, so a free one is always near
     let code; do { code = newCode(); } while (list.some(t => t.code === code) || await getJSON(`codes/${code}.json`, true));
     list.push({ n, code });
   }

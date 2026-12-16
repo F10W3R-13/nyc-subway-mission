@@ -15,7 +15,7 @@
   table { border-collapse: collapse; width: 100%; background: #fff; } th, td { border-bottom: 1px solid #e5e5e5; padding: 7px 8px; text-align: left; vertical-align: top; }
   th { font-size: 13px; color: #666; font-weight: 600; } tr.row { cursor: pointer; } tr.row:hover { background: #f0f4ff; }
   .codes { display: flex; flex-wrap: wrap; gap: 8px; } .codes span { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 6px 10px; }
-  .codes b { font: 600 18px ui-monospace, Consolas, monospace; letter-spacing: 1px; margin-left: 6px; }
+  .codes b { font: 600 18px ui-monospace, Consolas, monospace; letter-spacing: 2px; margin-left: 6px; }
   .muted { color: #777; font-size: 13px; } .err { color: #b91c1c; } .cls { cursor: pointer; } .cls:hover { border-color: #1d4ed8; }
   .detail td { background: #fafafa; } .log p { margin: 2px 0; } .log b { display: inline-block; min-width: 70px; }
   ul { margin: 4px 0 8px; padding-left: 20px; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -32,7 +32,7 @@
   <section id="home" hidden>
     <div class="box">
       <form id="newF">새 반 만들기: 이름 <input id="cname" placeholder="예: 3학년 2반" size="16"> 팀 수 <input id="cteams" type="number" min="1" max="40" value="10" style="width:5em"> <button class="go">팀 코드 만들기</button> <span id="newE" class="err"></span></form>
-      <p class="muted">팀마다 6자리 코드가 하나씩 나옵니다. 학생은 게임 시작 화면의 코드 칸에 자기 팀 코드를 넣고 플레이합니다. 판이 끝나면 결과와 AI 피드백이 이 화면에 저장됩니다. 공용 코드로 한 판은 저장되지 않습니다.</p>
+      <p class="muted">팀마다 4자리 숫자 코드가 하나씩 나옵니다. 학생은 게임 시작 화면의 코드 칸에 자기 팀 코드를 넣고 플레이합니다. 판이 끝나면 결과와 AI 피드백이 이 화면에 저장됩니다. 공용 코드로 한 판은 저장되지 않습니다.</p>
     </div>
     <h2>반 목록</h2>
     <div id="classes"><p class="muted">불러오는 중…</p></div>

@@ -1782,8 +1782,8 @@ function stepOk() {
 function setMode(m) {
   inputMode = m; $('mMic').classList.toggle('on', m === 'mic'); $('mKeys').classList.toggle('on', m === 'keys');
   $('snote').className = 'note';
-  $('snote').innerHTML = m === 'mic' ? 'Enter the <b>team code</b> your teacher gave you. Next you check the microphone, and then you each say hello so the game knows your voices.' : 'Enter the <b>team code</b> your teacher gave you. With it, the AI reads your talk and gives better feedback. Without one, the game uses simple rules.';
-  $('inCode').placeholder = m === 'mic' ? 'Team code' : 'Team code (if you have one)';
+  $('snote').innerHTML = m === 'mic' ? 'Enter the <b>4-digit team code</b> your teacher gave you. Next you check the microphone, and then you each say hello so the game knows your voices.' : 'Enter the <b>4-digit team code</b> your teacher gave you. With it, the AI reads your talk and gives better feedback. Without one, the game uses simple rules.';
+  $('inCode').placeholder = m === 'mic' ? '4-digit team code' : '4-digit team code (if you have one)';
   if (step === 'talk') drawSteps();
 }
 // a voice page: start the microphone (first time), then wait for this player's hello
