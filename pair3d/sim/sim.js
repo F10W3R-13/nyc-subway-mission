@@ -378,7 +378,14 @@ $('kbin').addEventListener('keydown', e => {
   if (e.key === 'Escape') $('kbin').blur();
 });
 
-function announce(text, sec = 4.5) { G.lastPA = text; const shown = opt.paText || !soundOn; $('pat').textContent = shown ? text : 'Announcement…'; $('pa').classList.toggle('listen', !shown); vis('pa', true); talk.muted = true; speak(text); return wait(sec).then(() => { vis('pa', false); talk.muted = false; }); }
+// `sec` is how long the scene waits; the panel and the muted mic stay until the recorded line has really been said
+let paN = 0;
+function announce(text, sec = 4.5) {
+  G.lastPA = text; const shown = opt.paText || !soundOn, n = ++paN; $('pat').textContent = shown ? text : 'Announcement…'; $('pa').classList.toggle('listen', !shown); vis('pa', true); talk.muted = true;
+  const said = Promise.resolve(speak(text)).then(d => d || 0);
+  said.then(d => wait(Math.max(sec, d + 0.3))).then(() => { if (n === paN) { vis('pa', false); talk.muted = false; } });
+  return wait(sec);
+}
 
 // a decision point: show the question, let them look around, wait for the talk to settle it
 async function ask(d, { until = null, look = true } = {}) {
@@ -436,12 +443,12 @@ const chime = () => { tone(659, 0, 0.9); tone(523, 0.45, 1.2); };
 function rumble(sec) { if (!ac || !soundOn) return; const n = ac.sampleRate * sec, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < n; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5 * Math.sin(Math.PI * i / n); } const s = ac.createBufferSource(); s.buffer = b; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300; s.connect(f).connect((master || ac.destination)); s.start(); }
 // announcements: recorded voice through a small "station loudspeaker" chain (band-limited, a short echo);
 // a line with no recording falls back to the browser voice
-const paBuf = {}; let paSrc = null, paOut = null;
+const paBuf = {}; let paOut = null, paEnd = 0;
 function paChain() {
   if (paOut) return paOut;
   const hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(), pk = ac.createBiquadFilter(), dl = ac.createDelay(0.5), fb = ac.createGain(), wet = ac.createGain(), dry = ac.createGain();
   hp.type = 'highpass'; hp.frequency.value = 260; lp.type = 'lowpass'; lp.frequency.value = 4300; pk.type = 'peaking'; pk.frequency.value = 1900; pk.gain.value = 4; pk.Q.value = 0.8;
-  dl.delayTime.value = 0.085; fb.gain.value = 0.22; wet.gain.value = 0.28; dry.gain.value = 1.15;
+  dl.delayTime.value = 0.085; fb.gain.value = 0.22; wet.gain.value = 0.21; dry.gain.value = 0.85;   // the Fish Audio clips are louder than the old ones; this keeps the +4 dB band from clipping
   hp.connect(lp).connect(pk); pk.connect(dry).connect(master || ac.destination); pk.connect(dl); dl.connect(fb).connect(dl); dl.connect(wet).connect(master || ac.destination);
   return (paOut = hp);
 }
@@ -449,11 +456,13 @@ async function paPlay(text) {
   const url = PA_AUDIO[text]; if (!url || !ac) return false;
   try {
     if (!paBuf[text]) { const b64 = url.split(',')[1], bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); paBuf[text] = await ac.decodeAudioData(u8.buffer); }
-    if (paSrc) try { paSrc.stop(); } catch {}
-    const src = ac.createBufferSource(); src.buffer = paBuf[text]; src.playbackRate.value = (opt.paRate || 0.95) / 0.95; src.connect(paChain()); src.start(); paSrc = src; return true;
-  } catch { return false; }
+    // a line that comes while another is still playing waits for it, so a long arrival line is never cut off
+    const rate = (opt.paRate || 0.95) / 0.95, t0 = Math.max(ac.currentTime, paEnd);
+    const src = ac.createBufferSource(); src.buffer = paBuf[text]; src.playbackRate.value = rate; src.connect(paChain()); src.start(t0);
+    paEnd = t0 + paBuf[text].duration / rate; return paEnd - ac.currentTime;   // seconds until this line has been said
+  } catch { return 0; }
 }
-function speak(text) { if (!soundOn) return; if (PA_AUDIO[text] && ac) { paPlay(text); return; } if (!('speechSynthesis' in window)) return; const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = opt.paRate; u.volume = opt.volume / 100; speechSynthesis.cancel(); speechSynthesis.speak(u); }
+function speak(text) { if (!soundOn) return 0; if (PA_AUDIO[text] && ac) return paPlay(text); if (!('speechSynthesis' in window)) return; const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = opt.paRate; u.volume = opt.volume / 100; speechSynthesis.cancel(); speechSynthesis.speak(u); return 0; }
 
 // =================== transitions ===================
 function wipe(closing, cx, cy, sec = 0.6, label = '') {
