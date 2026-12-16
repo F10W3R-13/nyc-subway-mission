@@ -10,8 +10,9 @@ module.exports = async (req, res) => {
   const code = String((req.query && req.query.code) || "").trim().toLowerCase();
   if (code !== String(process.env.CLASS_CODE).trim().toLowerCase()) return res.status(401).json({ error: "code" });
   try {
-    // 60 s to open the socket; a session may run 15 min (a mission is ~7 min).
-    const r = await fetch(`${TOKEN_URL}?expires_in_seconds=60&max_session_duration_seconds=900`, {
+    // 60 s to open the socket; a session may run 1 h. A hard level with real talk runs past 15 min,
+    // and the client opens a new session with a new token if one ends anyway.
+    const r = await fetch(`${TOKEN_URL}?expires_in_seconds=60&max_session_duration_seconds=3600`, {
       headers: { authorization: process.env.ASSEMBLYAI_API_KEY }
     });
     if (!r.ok) { console.error("stt-token", r.status, (await r.text()).slice(0, 300)); return res.status(502).json({ error: "stt_" + r.status }); }

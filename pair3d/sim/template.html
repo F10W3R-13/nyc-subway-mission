@@ -80,6 +80,7 @@ body[data-input="keys"] .kb { display: flex; }
 .kb input:focus { border-color: var(--gold); } .kb input::placeholder { color: #6f78a0; }
 .mic { position: absolute; right: 16px; top: 12px; display: none; align-items: center; gap: 6px; font: 800 11px/1 Nunito, sans-serif; color: var(--mute); text-transform: uppercase; letter-spacing: .5px; }
 body[data-input="mic"] .mic { display: flex; } .mic i { width: 8px; height: 8px; border-radius: 50%; background: #ff5a4d; } .mic.off i { background: #666; }
+.mic b { font: inherit; color: inherit; } body[data-miclost="1"] .mic { display: flex; cursor: pointer; color: #ffb4ab; } body[data-miclost="1"] .mic u { display: none; } body[data-miclost="1"] .mic:hover { color: #fff; }
 .mic u { display: block; width: 46px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; } .mic u s { display: block; height: 100%; width: 0; background: var(--ok); }
 .bl { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fccc0a; color: #111; font: 700 13px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; font-style: normal; flex: none; } .bl.red { background: #ee352e; color: #fff; }
 .strip { position: absolute; left: 50%; transform: translateX(-50%); top: 112px; width: 720px; padding: 17px 20px 12px; border-radius: 3px; background: #0c0c0e; box-shadow: 0 10px 26px rgba(0,0,0,.45); }
@@ -254,7 +255,7 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
   <div class="badge" id="badge" data-vis="0"></div>
   <div id="toast" class="glass"></div>
   <div class="dock" id="dock" data-vis="0">
-    <div class="mic" id="mic"><i></i>Listening<u><s id="lvl"></s></u></div>
+    <div class="mic" id="mic"><i></i><b id="micT">Listening</b><u><s id="lvl"></s></u></div>
     <div class="pl"><div class="a" id="pla"><i></i><span id="na">Minji</span></div><div class="b" id="plb"><i></i><span id="nb">Junho</span></div></div>
     <div class="cap" id="cap"><span class="idle">Talk to each other in English. The game listens.</span></div>
     <div class="stat" id="stat"></div>

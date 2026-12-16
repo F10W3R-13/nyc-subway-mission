@@ -2,7 +2,10 @@
 // Nothing here logs student words: errors are logged as short codes only.
 const crypto = require("crypto");
 
-const ENDPOINTS = ["https://opencode.ai/zen/v1/chat/completions", "https://opencode.ai/zen/go/v1/chat/completions"];
+// OpenCode moved its API from /zen/... to /inference/... (Console, late 2026): pay-as-you-go first, then Go,
+// then the old paths in case a key only works there. A path that answers 401/402/403/404/410 is skipped.
+const ENDPOINTS = ["https://opencode.ai/inference/openai/v1/chat/completions", "https://opencode.ai/inference/go/openai/v1/chat/completions",
+  "https://opencode.ai/zen/v1/chat/completions", "https://opencode.ai/zen/go/v1/chat/completions"];
 
 // Parse the body, check method and class code. Returns the body, or null after sending an error.
 function gate(req, res) {
@@ -77,7 +80,7 @@ async function callLLM({ model, system, prompt, temperature, maxTokens, timeoutM
         body: JSON.stringify({ model, temperature, max_tokens: maxTokens, reasoning_effort: "low",
           messages: [{ role: "system", content: system }, { role: "user", content: prompt }] }),
       });
-      if ([401, 402, 403, 404].includes(r.status)) { last = r.status; continue; }
+      if ([401, 402, 403, 404, 410].includes(r.status)) { last = r.status; continue; }
       if (!r.ok) throw new Error("llm_" + r.status);
       const j = await r.json();
       const text = (j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "";
@@ -98,4 +101,4 @@ async function callLLM({ model, system, prompt, temperature, maxTokens, timeoutM
 // Short error code only, never the prompt or the reply.
 const errCode = e => String((e && e.message) || "error").replace(/[^a-z0-9_]/gi, "").slice(0, 30);
 
-module.exports = { gate, clean, norm, findQuote, okWho, cleanTurns, wordShare, callLLM, errCode };
+module.exports = { gate, clean, norm, findQuote, okWho, cleanTurns, wordShare, callLLM, errCode, ENDPOINTS };

@@ -30,16 +30,18 @@ export function resetTalk() { talk.turns.length = 0; talk.t0 = clock.t; talk.las
 // ---------- microphone (AssemblyAI streaming with speaker labels) ----------
 // The service labels voices "A", "B" in the order it first hears them. setup maps a label to a player
 // (voice check), and swapPlayers() flips the two if the game got them the wrong way round.
-const mic = { session: null, map: {}, seen: {}, waiting: null };
+const mic = { session: null, map: {}, seen: {}, waiting: null, gen: null };
 export const micOn = () => !!mic.session;
 export async function startMic(code, deviceId = '') {
   if (mic.session) return true;
   if (!window.STT || !navigator.mediaDevices) throw new Error('no_mic');
   const source = await window.STT.mic(deviceId);
   mic.session = await window.STT.start({ code, source, maxSpeakers: 2,
-    onStatus: (s, d) => { if (s === 'error' && mic.fail) mic.fail(new Error('mic')); talk.ui.mic(s, d); },
+    onStatus: (s, d) => { if (s === 'error') { if (mic.fail) mic.fail(new Error('mic')); mic.session = null; } talk.ui.mic(s, d); },
     onTurn: u => {
       if (!u.text || talk.muted) return;
+      // a reconnected session names voices from scratch ("A" = whoever it hears first), so drop the old labels
+      if (u.session !== mic.gen) { if (mic.gen != null && !mic.waiting) mic.map = {}; mic.gen = u.session; }
       const label = u.speaker && u.speaker !== 'PENDING' ? u.speaker : null;
       if (mic.waiting) { if (u.final) mic.waiting(label, u.text); return; }
       const who = label ? playerOf(label) : null;
@@ -50,7 +52,10 @@ export async function startMic(code, deviceId = '') {
   return true;
 }
 function playerOf(label) {
-  if (!mic.map[label]) { const used = Object.values(mic.map); mic.map[label] = used.includes('A') ? (used.includes('B') ? 'B' : 'B') : 'A'; }
+  if (!mic.map[label]) {   // a voice not tied to a player yet: the player whose turn it most likely is, else the one not yet taken
+    const used = Object.values(mic.map), guess = nextSpeaker(talk.turns);
+    mic.map[label] = !used.length ? guess : used.includes('A') ? 'B' : 'A';
+  }
   return mic.map[label];
 }
 // voice check: resolves with what the next speaker said, and ties their voice to `who`
@@ -66,7 +71,7 @@ export function hearPlayer(who, onRetry = () => {}) {
   }; });
 }
 export function swapPlayers() { for (const k of Object.keys(mic.map)) mic.map[k] = mic.map[k] === 'A' ? 'B' : 'A'; }
-export async function stopMic() { const s = mic.session; mic.session = null; mic.waiting = null; mic.map = {}; mic.seen = {}; if (s) await s.stop().catch(() => {}); }
+export async function stopMic() { const s = mic.session; mic.session = null; mic.waiting = null; mic.map = {}; mic.seen = {}; mic.gen = null; if (s) await s.stop().catch(() => {}); }
 export const micLevel = () => (mic.session ? mic.session.level() : 0);
 
 // ---------- decide ----------

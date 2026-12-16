@@ -42,7 +42,10 @@ Return only JSON:
 }
 
 
-const ENDPOINTS = ["https://opencode.ai/zen/v1/chat/completions", "https://opencode.ai/zen/go/v1/chat/completions"];
+// OpenCode moved its API from /zen/... to /inference/... (Console, late 2026): pay-as-you-go first, then Go,
+// then the old paths in case a key only works there. A path that answers 401/402/403/404/410 is skipped.
+const ENDPOINTS = ["https://opencode.ai/inference/openai/v1/chat/completions", "https://opencode.ai/inference/go/openai/v1/chat/completions",
+  "https://opencode.ai/zen/v1/chat/completions", "https://opencode.ai/zen/go/v1/chat/completions"];
 const MODEL = process.env.JUDGE_MODEL || "deepseek-v4.1-flash";
 
 async function callLLM(prompt) {
@@ -55,7 +58,7 @@ async function callLLM(prompt) {
       body: JSON.stringify({ model: MODEL, temperature: 0, max_tokens: 32000, reasoning_effort: "low",
         messages: [{ role: "system", content: "You are a fair English-speaking-task judge. Reply with JSON only." }, { role: "user", content: prompt }] })
     });
-    if ([401, 402, 403, 404].includes(r.status)) { last = r.status; continue; }
+    if ([401, 402, 403, 404, 410].includes(r.status)) { last = r.status; continue; }
     if (!r.ok) { console.error("llm", r.status, (await r.text()).slice(0, 300)); throw new Error("llm_" + r.status); }
     const j = await r.json();
     const text = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "";

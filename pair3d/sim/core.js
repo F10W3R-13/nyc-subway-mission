@@ -162,8 +162,8 @@ export function focusHotspot(h) {
   showToast(h.label);
 }
 const toastEl = document.getElementById('toast');
-let toastT = -9;
-export function showToast(text) { if (!toastEl || !text) return; toastEl.innerHTML = text; toastT = clock.t; }
+let toastT = -9, toastHold = 2.6;
+export function showToast(text, hold = 2.6) { if (!toastEl || !text) return; toastEl.innerHTML = text; toastT = clock.t; toastHold = hold; }
 
 // ---------- overlay: elements with data-vis="1" fade in, "0" fade out (on the clock, so recordings match) ----------
 export const setStage = s => (document.body.dataset.stage = s);
@@ -178,7 +178,7 @@ function overlay(dt) {
     f.el.style.visibility = f.o < 0.01 ? 'hidden' : 'visible';
     f.el.style.translate = `0 ${((1 - f.o) * (f.el.dataset.rise ?? 10)).toFixed(1)}px`;
   }
-  if (toastEl) { const a = clock.t - toastT, o = a < 0.25 ? a / 0.25 : a > 2.6 ? Math.max(0, 1 - (a - 2.6) / 0.4) : 1; toastEl.style.opacity = o; }
+  if (toastEl) { const a = clock.t - toastT, o = a < 0.25 ? a / 0.25 : a > toastHold ? Math.max(0, 1 - (a - toastHold) / 0.4) : 1; toastEl.style.opacity = o; }
 }
 
 // ---------- scenes and rendering ----------

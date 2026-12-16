@@ -300,7 +300,18 @@ talk.ui.status = s => {
   if (!s.agreed) { $('goB').onclick = () => talk.pick && talk.pick(s.choice, s.who); $('notB').onclick = () => talk.ui.status(null); }
 };
 talk.ui.hint = () => {};
-talk.ui.mic = (s, d) => { $('mic').classList.toggle('off', s !== 'live'); if (s === 'error' && talk.mode === 'mic') { document.body.dataset.input = 'keys'; showToast('Microphone problem. Type what you say instead.'); } };   // the typing box takes over, the game goes on
+talk.ui.mic = (s, d) => {   // the socket may drop mid-game: it reconnects by itself; only if that fails does typing take over
+  $('mic').classList.toggle('off', s !== 'live');
+  $('micT').textContent = s === 'reconnecting' ? 'Reconnecting…' : s === 'error' ? 'Mic off · click to retry' : 'Listening';
+  if (s === 'live') delete document.body.dataset.miclost;
+  if (s === 'error' && talk.mode === 'mic') { document.body.dataset.input = 'keys'; document.body.dataset.miclost = '1'; showToast('The microphone stopped. Type what you say, or click <b>Mic off</b> to try again.', 8); }
+};
+$('mic').onclick = async () => {
+  if (document.body.dataset.miclost !== '1') return;
+  $('micT').textContent = 'Starting…';
+  try { await startMic(CODE(), $('micSel').value); document.body.dataset.input = 'mic'; delete document.body.dataset.miclost; }
+  catch { $('micT').textContent = 'Mic off · click to retry'; }
+};
 onTick(() => { if (micOn()) $('lvl').style.width = Math.round(micLevel() * 100) + '%'; });
 function idleCaption() { $('cap').innerHTML = `<span class="idle">Look around and talk it over in English.</span>`; $('pla').classList.remove('on'); $('plb').classList.remove('on'); }
 
