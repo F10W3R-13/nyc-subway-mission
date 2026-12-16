@@ -64,7 +64,10 @@ module.exports = async (req, res) => {
     const sc = require("./scene.js"), { callLLM } = require("./_ai.js");
     const stairs = { id: "stairs", question: "Which stairs go to your train?", situation: "The players are at Times Sq-42 St. Two stairways: \"Downtown & Brooklyn N Q R W\" and \"Uptown & Queens N Q R W\". Emma is at 34 St, south of them.", options: [{ id: "uptown", label: "the Uptown stairs", keys: ["uptown"] }, { id: "downtown", label: "the Downtown stairs", keys: ["downtown"] }], events: [] };
     const train = { id: "train", question: "Which train will you take?", situation: "Downtown platform at 57 St-7 Av. Express track: Q, next stop Times Sq. Local track: R, every stop. Clock: Q in 2 min, R in 5 min. Both stop at 34 St-Herald Sq.", options: [{ id: "q", label: "the Q express", keys: ["q", "express"] }, { id: "r", label: "the R local", keys: ["r", "local"] }], events: [] };
+    const getOff = { id: "getOff", question: "Get off here, or stay on?", situation: "The players ride a downtown 1 train. It is arriving at 23 St. Emma waits at W 25 St & 7 Av. If they stay on, the next stop is 18 St.", options: [{ id: "off", label: "get off at 23 St", keys: ["off", "23"] }, { id: "stay", label: "stay on to 18 St", keys: ["stay"] }], events: [] };
     const C = [
+      [getOff, [["A", "Let's stay on."], ["B", "No, look at the map. Emma is on 25th."], ["A", "Oh. 23 St is closer."], ["B", "You're right."]], "off", true],
+      [getOff, [["A", "Should we get off here?"], ["B", "Hmm, wait, let me check the map."]], null, false],
       [stairs, [["A", "Uptown or downtown?"], ["B", "Hmm, I'm not sure yet."]], null, false],
       [stairs, [["A", "Emma is on 34th and we are on 42nd, so we go down."], ["B", "Right, the numbers get smaller. Let's do it."]], "downtown", true],
       [stairs, [["A", "Let's go uptown."], ["B", "No wait, 34 is lower than 42. Downtown."], ["A", "Oh yes, you're right. Downtown."]], "downtown", true],

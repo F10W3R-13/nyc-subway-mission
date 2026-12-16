@@ -1,7 +1,7 @@
 // The conversation: who said what, where it comes from (microphone, keyboard, or the scripted demo),
 // and decide() — wait at a decision point until the two players have talked their way to a choice.
 import { clock, wait, onTick } from './core.js';
-import { askScene, ruleScene, confident, nextSpeaker, directorConfig } from './director.js';
+import { askScene, ruleScene, confident, nextSpeaker, directorConfig, aiOn } from './director.js';
 import '../../pair/stt.js';
 
 export const talk = {
@@ -102,12 +102,12 @@ export function decide(d, { until = null, hintAfter = 14 } = {}) {
       const local = ruleScene(d, mine);
       show(local);
       const ai = askScene(d, mine, talk.names);            // the LLM always hears the turn (it also picks events and hints)
-      if (talk.mode === 'demo') return;   // the demo decides when its script is over (below), so a stray word never sends it the wrong way
       const auto = talk.mode === 'demo' || talk.auto;   // outside the demo the pair confirms with Go; the game never guesses that "okay" meant yes
-      if (auto && confident(local) && !(d.events && d.events.length)) { finish(local); return; }
+      // with the AI on, even the demo waits for its judgement (so it can be watched); the rules finish only without it
+      if (auto && confident(local) && !(d.events && d.events.length) && !aiOn()) { finish(local); return; }
       const r = await ai;
       if (done || my !== seq) return;
-      if (r.source === 'ai') { if (r.hint) aiHint = r.hint; if (r.event) evt = r.event; show(r); if (r.agreed && auto) finish(r); }
+      if (r.source === 'ai') { if (r.hint) aiHint = r.hint; if (r.event) evt = r.event; show(r); if (r.agreed && auto) finish(r); else if (auto && r.choice && confident(local) && local.choice === r.choice) finish({ ...r, agreed: true }); }
       else if (auto && confident(local)) finish(local);
     };
     listeners.add(onTurn);

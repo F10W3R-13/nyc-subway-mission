@@ -1737,7 +1737,10 @@ $('full').onclick = async () => {
 };
 
 // =================== title and setup ===================
-const CODE = () => ($('inCode').value || Q.get('code') || '').trim();
+// the team code: typed in setup, or in the address (?code=), or the last one used on this computer
+const CODE_KEY = 'subway-mission.code.v1';
+const CODE = () => ($('inCode').value || Q.get('code') || (() => { try { return localStorage.getItem(CODE_KEY) || ''; } catch { return ''; } })()).trim();
+$('inCode').addEventListener('change', () => { try { const v = $('inCode').value.trim(); if (v) localStorage.setItem(CODE_KEY, v); } catch {} });
 let titleDrift = null;
 function toTitle() {
   newRun(); stopMic(); G.playing = false; guideClose(); stripHide();
@@ -1885,7 +1888,9 @@ function begin(mode) {
   talk.mode = mode; talk.auto = Q.has('agree'); queueMicrotask(nameTags); if (mode === 'demo') { talk.names.A = 'Minji'; talk.names.B = 'Junho'; talk.demo = Q.get('demo') || 'good'; }
   document.body.dataset.input = mode === 'demo' ? 'demo' : mode;
   tipsRun(mode !== 'demo' && (!RECORD || Q.has('tips')));
-  directorConfig({ code: mode === 'demo' ? '' : CODE() });
+  // the demo uses the team code too, so a single developer can watch the real AI judge and write the report
+  directorConfig({ code: CODE() });
+  if (mode === 'demo' && !CODE()) showToast('No team code yet: the demo runs on rules only. Enter a code in setup to use the AI.', 6);
   if (!soundOn && !RECORD) $('sound').click();
   titleDrift?.(); vis('title', false); vis('setup', false); run();
 }

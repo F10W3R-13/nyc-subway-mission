@@ -13,7 +13,7 @@ const CFG = { timeoutMs: 8000, jevMs: 4000 }; // tests shorten this
 // Policy (see merge): the LLM's choice stands; Jev fills in when the LLM fails or says "no choice" while Jev is sure,
 // and "agreed" needs both judges when both answered. The pair still confirms every move with Go.
 const MODEL = () => process.env.DIRECTOR_MAIN || "deepseek-v4.1-flash";
-const JEV_SURE = 0.8;
+const JEV_SURE = 0.7;   // user's choice (12-17): Jev's pick is used when it is at least 70% sure; agreement also needs 70%
 const ID = /^[A-Za-z0-9_]{1,24}$/;
 const LIMITS = { options: 6, events: 4, turns: 14, turnChars: 300 };
 
@@ -95,7 +95,11 @@ module.exports = async (req, res) => {
     const llm = callLLM({ model: MODEL(), system: SYSTEM, prompt: buildPrompt(r), temperature: 0.2, maxTokens: 600, timeoutMs: CFG.timeoutMs, effort: "none", fetchImpl: module.exports._fetch })
       .then(o => validate(o, r), e => { console.error("scene", errCode(e)); return null; });
     const jev = jevJudge(r, { timeoutMs: CFG.jevMs, fetchImpl: module.exports._jevFetch }).catch(e => { console.error("scene", errCode(e)); return null; });
-    const out = merge(await llm, await jev);
+    // Jev first: it answers in about 0.1 s. When it is sure, that answer goes out at once. When it is unsure,
+    // fails or has no key, the LLM (1-2 s) decides, and agreement still needs both to hear it.
+    const j = await jev;
+    if (jevSure(j)) return res.status(200).json(fromJev(j));
+    const out = merge(await llm, j);
     if (!out) throw new Error("both_failed");
     res.status(200).json(out);
   } catch (e) {
@@ -103,10 +107,16 @@ module.exports = async (req, res) => {
     res.status(200).json({ fallback: true });
   }
 };
+// sure = a pick (or "nothing yet") with at least JEV_SURE probability. The pick is what puts Go on screen;
+// the pair still confirms with Go, so agreement only matters in the demo.
+function jevSure(j) {
+  return !!j && j.confidence >= JEV_SURE;
+}
+const fromJev = j => ({ choice: j.choice, proposer: j.choice ? j.proposer : null, agreed: !!j.choice && j.agreedP >= JEV_SURE, event: null, hint: null, judge: "jev" });
 // a: the LLM's validated answer (or null); j: Jev's {choice, confidence, agreedP} (or null)
 function merge(a, j) {
   if (!a && !j) return null;
-  if (!a) return j.confidence >= JEV_SURE || !j.choice ? { choice: j.choice, proposer: null, agreed: !!j.choice && j.agreedP >= JEV_SURE, event: null, hint: null, judge: "jev" } : null;
+  if (!a) return j.confidence >= JEV_SURE || !j.choice ? fromJev(j) : null;
   if (!j) return { ...a, judge: "llm" };
   const out = { ...a, judge: "llm+jev" };
   if (!a.choice && j.choice && j.confidence >= JEV_SURE) { out.choice = j.choice; out.agreed = j.agreedP >= JEV_SURE; out.judge = "jev"; }
@@ -114,6 +124,7 @@ function merge(a, j) {
   return out;
 }
 module.exports._merge = merge;
+module.exports._jevSure = jevSure;
 module.exports._cfg = CFG;
 module.exports._validate = validate;
 module.exports._read = readRequest;
