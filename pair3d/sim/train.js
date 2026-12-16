@@ -10,11 +10,12 @@ const DOORS = [-5.9, -2.0, 2.0, 5.9];           // door centres along the car
 const DW = 1.34, DH = 2.0;                       // door opening
 
 const brushed = canvasTex(512, 64, (x, w, h) => {
-  x.fillStyle = '#c3c8cd'; x.fillRect(0, 0, w, h);
-  for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '60,66,74'},${0.04 + Math.random() * 0.06})`; x.fillRect(0, Math.random() * h, w, 1); }
-}, { repeat: [3, 6] });
+  x.fillStyle = '#dfe3e7'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '90,98,108'},${0.03 + Math.random() * 0.04})`; x.fillRect(0, Math.random() * h, w, 1); }
+}, { repeat: [2, 2] });
 const M = {
-  steel: new THREE.MeshStandardMaterial({ color: 0xd9dde2, map: brushed, metalness: 0.75, roughness: 0.32 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0xf2f4f6, map: brushed, metalness: 0.5, roughness: 0.34 }),
+  stripe: mat(0xf6c21a, { roughness: 0.4 }),
   steelDark: metal(0x8d939a, 0.4),
   black: mat(0x18191c, { roughness: 0.45 }),
   glass: new THREE.MeshStandardMaterial({ color: 0x1a2430, transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.2, depthWrite: false }),
@@ -63,6 +64,7 @@ function car(route, dest, sub, { cab = false, tail = false, stops } = {}) {
       if (t === 'wall') {
         g.add(box(w, 0.42 - bottom + 0.48, 0.06, M.steel, cx, (bottom + 0.9) / 2, z, { cast: true }));     // below windows
         g.add(box(w, H - 2.05, 0.06, M.steel, cx, (2.05 + H) / 2, z));                                       // above windows
+        g.add(box(w, 0.09, 0.075, M.stripe, cx, 0.78, z), box(w, 0.03, 0.075, M.steelDark, cx, 0.3, z));     // the line's colour as a belt, and a rub rail
         // window: black frame + glass. Beside each door a solid panel is the pocket the open leaf slides over,
         // so an open door never shows through the glass.
         const pa = a > -L / 2 + 0.01 ? DW / 2 : 0.1, pb = b < L / 2 - 0.01 ? DW / 2 : 0.1, g0 = a + pa, g1 = b - pb;
@@ -80,6 +82,9 @@ function car(route, dest, sub, { cab = false, tail = false, stops } = {}) {
       }
     }
   }
+  // a big route bullet at each end of the side, like a toy train
+  { const bt = canvasTex(128, 128, (x, w, h) => { x.clearRect(0, 0, w, h); drawBullet(x, w / 2, h / 2, w * 0.47, route); }), bm = new THREE.MeshBasicMaterial({ map: bt, transparent: true, toneMapped: false, color: 0xe6e6e6 });
+    for (const s of [-1, 1]) for (const e of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), bm); p.position.set(e * (L / 2 - 0.42), 1.5, s * (hw + 0.036)); p.rotation.y = s > 0 ? 0 : Math.PI; g.add(p); } }
   // roof and floor
   g.add(box(L, 0.1, W - 0.02, M.steel, 0, H + 0.02, 0));
   g.add(box(L - 0.4, 0.14, W - 0.5, M.steelDark, 0, H + 0.12, 0));
