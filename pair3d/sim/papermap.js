@@ -20,7 +20,7 @@ export const ROUTES = {
 
 // x: express (all trains stop) or local-only stop
 export const STATIONS = {
-  times:   { name: 'Times Sq–42 St', x: 665, y: st(42), all: true, dx: -192, dy: -30, align: 'right' },
+  times:   { name: 'Times Sq–\n42 St', x: 665, y: st(42), all: true, dx: -30, dy: -58, align: 'right' },   // up-left, tight to its own circle (not over Port Authority)
   pa:      { name: '42 St–Port Authority', x: AVE['8 Av'], y: st(42), all: true, dx: -20, dy: 40, align: 'right' },
   rock:    { name: '47–50 Sts–Rockefeller Ctr', x: AVE['6 Av'], y: st(48.5), all: true, dx: 22, dy: 6 },
   bryant:  { name: '42 St–Bryant Pk', x: AVE['6 Av'], y: st(42), all: true, dx: 22, dy: 36 },

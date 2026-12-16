@@ -18,27 +18,28 @@ const add = d => (D[d.id] = d);
 export function entranceFor(key) {
   if (key === 's57') return { entrance: D.entrance, back: D.entranceBack, right: 'nqrw' };
   const s = SDEF[key], R = s.routes || ['N', 'Q', 'R', 'W'], O = s.other;
+  const oSign = `${O.label} ${O.routes.join(' ')}${O.only ? ' · ' + O.only : ''}`, oName = O.only ? `the ${O.only.toLowerCase()} entrance` : `the ${O.label} ${O.routes.join(' ')} entrance`;
   const entrance = add({
     id: 'entrance_' + key, step: 2, title: 'Which entrance do you need?', guide: 'Find the right way down.',
-    situation: `The players stand on the street at ${s.name}. There are two subway entrances. One sign says "${s.name} ${R.join(' ')}". The other, a block away, says "${O.label} ${O.routes.join(' ')}". For their trip they first need the ${R.join(' ')} trains here. They must choose an entrance.`,
+    situation: `The players stand on the street at ${s.name}. There are two subway entrances. One sign says "${s.name} ${R.join(' ')}". The other, a block away, says "${oSign}". For their trip they first need the ${R.join(' ')} trains here${O.only ? ', going downtown (south), so an uptown-only entrance is wrong' : ''}. They must choose an entrance.`,
     question: 'Which entrance do you need?',
     options: [
       { id: 'main', label: `the ${R.join(' ')} entrance`, keys: R, re: routesRe(R, 'this (one|entrance)|near(er|est)? (one|entrance)') },
-      { id: 'other', label: `the ${O.label} ${O.routes.join(' ')} entrance`, keys: O.routes, re: routesRe(O.routes, 'that (one|entrance)|other (one|entrance)|far (one|entrance)') },
+      { id: 'other', label: oName, keys: O.only ? ['uptown'] : O.routes, re: O.only ? /uptown|that (one|entrance)|other (one|entrance)|far (one|entrance)/i : routesRe(O.routes, 'that (one|entrance)|other (one|entrance)|far (one|entrance)') },
     ],
     go: { main: ['ent', 'pyl'], other: ['e2'] }, stuck: 'Each entrance has its own sign. Read both, then check your map.',
     demo: {
       good: [['B', `Which train do we take first?`, 2.4], ['A', `The map says the ${said(R)} from here.`, 3.0], ['B', `This entrance says ${said(R)}. Let's use this one.`, 3.4], ['A', 'Sounds good.', 1.8]],
-      oops: [['A', `How about that entrance? The ${said(O.routes)} train.`, 3.0], ['B', 'Okay.', 1.6]],
+      oops: [['A', O.only ? 'How about that entrance over there?' : `How about that entrance? The ${said(O.routes)} train.`, 3.0], ['B', 'Okay.', 1.6]],
     },
   });
   const back = add({
     id: 'entranceBack_' + key, step: 2, title: 'Is this the right entrance?', light: true, guide: 'Check the sign. Is this your entrance?',
-    situation: `The players walked to the other entrance. Its sign says "${O.label} ${O.routes.join(' ')}". They need the ${R.join(' ')} trains. They should notice and go back to the ${s.name} entrance.`,
+    situation: `The players walked to the other entrance. Its sign says "${oSign}". They need the ${R.join(' ')} trains${O.only ? ' going downtown' : ''}. They should notice and go back to the ${s.name} entrance.`,
     question: 'Is this the right entrance?',
     options: [{ id: 'back', label: `go back to the ${R.join(' ')} entrance`, keys: ['back'], re: /\bback\b|wrong|other (one|entrance)|not (the )?(right|ours)|mistake/i }],
     btn: [{ o: 'back', label: 'Go back' }], stuck: 'Compare this sign with the lines on your map.',
-    demo: { oops: [['B', `Wait. This sign says ${said(O.routes)}. That is wrong.`, 3.0], ['A', `You're right. Let's go back.`, 2.4]] },
+    demo: { oops: [['B', O.only ? `Wait. This sign says ${O.only.toLowerCase()}. We need downtown.` : `Wait. This sign says ${said(O.routes)}. That is wrong.`, 3.0], ['A', `You're right. Let's go back.`, 2.4]] },
   });
   return { entrance, back, right: 'main' };
 }
@@ -118,14 +119,19 @@ export const BETWEEN = add({
 
 export function hallFor(key, { shuttleOut = false } = {}) {
   const h = HALLS[key];
-  const want = key === 'gc' ? 'a train to Times Square' : 'the N, Q, R or W to 34 St-Herald Sq';
+  const want = { gc: 'a train to Times Square (the shuttle, or the 7 toward Hudson Yards, which also stops at 5 Av where the B D F M to 34 St-Herald Sq is)',
+    bp: 'the downtown B, D, F or M, one stop to 34 St-Herald Sq (going up to the street and walking about 12 minutes also works, but slowly)',
+    ts1: 'the N, Q, R or W to 34 St-Herald Sq (the 7 one stop east to 5 Av, then the B D F M, also works but takes longer)' }[key] || 'the N, Q, R or W to 34 St-Herald Sq';
   const d = add({
     id: 'hall_' + key, step: 4, title: 'Which way to your next train?', guide: 'Find the way to your next train.',
     situation: `The players got off ${h.from} at ${h.name} to change trains. They stand in a transfer hall with signs over each way out: ${h.ways.map(w => `"${w.routes ? w.routes.join(' ') + ' · ' : ''}${w.text}"`).join(', ')}. They need ${want}.${shuttleOut ? ' A notice says the shuttle is not running today.' : ''} They must choose a way.`,
     question: 'Which way to your next train?',
     options: h.ways.map(w => ({ id: w.id, label: `follow the ${w.routes ? w.routes.join(' ') + ' ' : ''}${w.text} sign`, keys: w.routes || [w.text], re: w.re })),
-    go: Object.fromEntries(h.ways.map(w => [w.id, ['w_' + w.id]])), stuck: key === 'gc' ? 'Which lines on your map go to Times Sq?' : 'Which line goes to 34 St–Herald Sq? Look for its letters.',
-    demo: key === 'gc'
+    go: Object.fromEntries(h.ways.map(w => [w.id, ['w_' + w.id]])), stuck: key === 'gc' ? 'Which lines on your map go to Times Sq?' : key === 'bp' ? 'Which way is 34 St from here: uptown or downtown?' : 'Which line goes to 34 St–Herald Sq? Look for its letters.',
+    demo: key === 'bp'
+      ? { good: [['A', 'Now the orange line. B, D, F, M.', 2.6], ['B', 'We go down to 34th Street, so downtown.', 3.0], ['A', 'Okay, downtown.', 1.6]],
+        oops: [['A', 'Uptown, B D F M?', 2.2], ['B', 'Okay.', 1.4], ['B', 'Wait, 34th Street is downtown. Let\'s go downtown.', 3.2], ['A', 'Sounds good.', 1.6]] }
+      : key === 'gc'
       ? { good: [['A', 'We need to go to Times Square now. What goes there?', 3.0], ['B', 'The shuttle goes to Times Square. Let\'s take the shuttle.', 3.4], ['A', 'Okay.', 1.4], ['B', 'It is not running. The seven train to Hudson Yards stops at Times Square.', 4.2], ['A', 'Okay, the seven to Hudson Yards.', 2.4]],
         oops: [['A', 'How about the seven to Flushing?', 2.4], ['B', 'Okay.', 1.4], ['A', 'Wrong way. Let\'s take the shuttle.', 2.6], ['B', 'Okay.', 1.4], ['B', 'It is not running. The seven train to Hudson Yards stops at Times Square.', 4.2], ['A', 'Okay, the seven to Hudson Yards.', 2.4]] }
       : { good: [['A', 'We need the yellow line now. Where is it?', 2.8], ['B', 'There. N, Q, R, W. Let\'s go that way.', 3.0], ['A', 'Okay.', 1.4]],

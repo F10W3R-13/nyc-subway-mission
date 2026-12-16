@@ -40,6 +40,19 @@ const ROOT = path.resolve(__dirname, '../..');
   await ev(() => __ws[1].turn(0, 'Okay, the Q.', 'A'));
   const t = await ev(() => __turns.map(t => [t.order, t.session]));
   if (t.length !== 2 || t[0][0] === t[1][0] || t[1][1] !== 1) fails.push('turn orders not unique across sessions: ' + JSON.stringify(t));
+  // a noisy room: one turn never ends but holds both players; it must come out as pieces per speaker
+  await ev(() => { __turns.length = 0; const w = (text, start, speaker, fin) => ({ text, start, end: start + 300, speaker, word_is_final: fin });
+    const A = [w('where', 1000, 'A', true), w('is', 1300, 'A', true), w('Emma?', 1600, 'A', true)];
+    const B1 = [w('Fifth', 2300, 'B', true), w('Avenue', 2600, 'B', false)];
+    const B2 = [w('Fifth', 2300, 'B', true), w('Avenue', 2600, 'B', true), w('and', 2900, '', false)];
+    const B3 = [w('Fifth', 2300, 'B', true), w('Avenue', 2600, 'B', true), w('and', 2900, 'B', true), w('34th', 3200, 'B', true), w('Street.', 3500, 'B', true)];
+    const msg = (words, eot) => __ws[1].onmessage({ data: JSON.stringify({ type: 'Turn', turn_order: 5, transcript: words.map(x => x.text).join(' '), end_of_turn: eot, turn_is_formatted: eot, speaker_label: 'A', words }) });
+    msg([...A, ...B1], false); msg([...A, ...B2], false); msg([...A, ...B3], true); });
+  const sp = await ev(() => __turns.map(t => [t.final, t.speaker, t.text, t.order]));
+  const fin = sp.filter(x => x[0]);
+  if (fin.length !== 2 || fin[0][1] !== 'A' || fin[0][2] !== 'where is Emma?' || fin[1][1] !== 'B' || fin[1][2] !== 'Fifth Avenue and 34th Street.' || fin[0][3] === fin[1][3])
+    fails.push('noisy turn not split by speaker: ' + JSON.stringify(sp));
+  if (!sp.some(x => !x[0] && x[1] === 'B' && /^Fifth/.test(x[2]))) fails.push('no live caption for the open piece: ' + JSON.stringify(sp));
   // every retry fails: token endpoint down
   tokenOk = false; await ev(() => __ws[1].drop(1006));
   await wait(6000);

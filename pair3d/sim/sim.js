@@ -706,9 +706,9 @@ async function run() {
   for (const lg of P.legs.slice(1)) {
     const [kind, key] = lg.split(':');
     if (kind === 'platform') arr = await phasePlatform(bundle(key), P.rides[key] || P.rides, from);
-    else { const rk = await phaseHall(key); if (!ok()) return; if (rk) arr = await phaseRide(RIDES[rk]); }
+    else { const rk = await phaseHall(key); if (!ok()) return; if (rk === 'walk') arr = { walked: true }; else if (rk) arr = await phaseRide(RIDES[rk]); }
     if (!ok()) return;
-    if (arr && arr.walked) break;
+    if (arr && (arr.walked || arr.done)) break;
     from = 'hall';
   }
   await phaseHerald(arr || {}); if (!ok()) return;
@@ -745,7 +745,7 @@ async function phaseStreet(B) {
   {
     const r = await ask(E.entrance); if (!ok()) return;
     if (r.choice !== E.right) {
-      leg(false, `Walked to the ${O.routes.join(' ')} entrance first`, r, 3);
+      leg(false, O.only ? `Walked to the ${O.only.toLowerCase()} entrance first` : `Walked to the ${O.routes.join(' ')} entrance first`, r, 3);
       const X = L.e2x;   // the other entrance
       walkPath(kA, [[X + 6.5, SY, 2.9]], 2.2); walkPath(kB, [[X + 7.5, SY, 2.0]], 2.2);
       await wait(2.0); const back = await dip(); if (!ok()) return;
@@ -926,7 +926,7 @@ async function phasePlatform(B, rk, from) {
 function getOffD(R, S) {
   const d = { ...D.getOff, id: 'getOff_' + S.key, demo: S.demo, btn: [{ o: 'off', label: 'Get off at the next stop' }, { o: 'stay', label: 'Stay on' }],
     options: [{ ...D.getOff.options[0], label: `get off at the next stop, ${S.name}` }, D.getOff.options[1]],
-    situation: `The players ride a ${R.route} train from ${R.from}. They want to get off at ${R.stops[R.stops.length - 1].name}${R.change ? ' to change trains' : ''}. The train is arriving at ${S.name}. They must decide together whether to get off at this stop or stay on. The doors will close soon.` };
+    situation: `The players ride a ${R.route} train from ${R.from}. They want to get off at ${R.stops[R.stops.length - 1].name}${R.change ? ' to change trains' : ''}. The train is arriving at ${S.name}. They must decide together whether to get off at this stop or stay on. The doors will close soon.${S.xfer ? ' This stop also connects to the B, D, F, M at 42 St-Bryant Pk, which goes one stop down to 34 St-Herald Sq: getting off here to change is also a good plan.' : ''}` };
   return (D[d.id] = d);
 }
 async function phaseRide(R) {
@@ -963,6 +963,11 @@ async function phaseRide(R) {
     addMin(2);
     off = got.choice === 'off' && got.agreed;
     if (last) break;
+    if (off && S.xfer) {                                  // a stop where another line also goes to Emma: change here
+      leg(true, `Got off at ${S.name} to change to the ${HALLS[S.xfer].ways.find(w => w.ok).routes.join(' ')}`, got);
+      vis('dock', false); await wait(0.3); await doorWipe(true, 0.6); cover = 'doors'; stripHide(); if (!ok()) return;
+      return changeAt(S.xfer);
+    }
     if (off) {                                            // off too early: wait for the next train here, or walk
       leg(false, `Got off too early, at ${S.name}`, got);
       const res = await phaseBetween(R, S, i); if (!ok()) return;
@@ -977,6 +982,7 @@ async function phaseRide(R) {
   if (off) {
     leg(true, R.change ? `Got off at ${S.name} to change trains` : `Got off at ${S.name}`, got);
     vis('dock', false); await wait(0.3); await doorWipe(true, 0.6); cover = 'doors'; stripHide(); if (!ok()) return;
+    if (R.next) return changeAt(R.next);
     return { off: true, route: R.route };
   }
   // missed it: the doors close, the train goes on, and the paper map shows how far they went
@@ -995,6 +1001,13 @@ async function phaseRide(R) {
   await wait(2.2); vis('badge', false); await ride2([...path].reverse(), 2.4); await wait(0.5);
   const [mx, my] = screenOf(hp.clone()); await wipe(true, mx, my, 0.55, S.name); cover = 'wipe';
   return { off: false, route: R.route };
+}
+
+// a change the level's plan does not list (5 Av to the B D F M): the hall, then its ride, then straight to Herald Sq
+async function changeAt(hallKey) {
+  const rk = await phaseHall(hallKey); if (!ok()) return;
+  if (rk === 'walk') return { walked: true, done: true };
+  const a = await phaseRide(RIDES[rk]); return a && { ...a, done: true };
 }
 
 // off too early: a real platform at that stop. Wait for the next train, or go up and walk the rest
@@ -1038,6 +1051,10 @@ async function phaseHall(key) {
     gesture(kB, 'point', 1.0); await wait(0.4);
     const deep = S.stairs ? [S.deep[0], 2.6, S.deep[1]] : [S.deep[0], 0, S.deep[1]];
     const wA = walkPath(kA, [[S.mouth[0] - 0.3, 0, S.mouth[1] + 0.3], deep], 1.6), wB = wait(0.35).then(() => walkPath(kB, [[S.mouth[0] + 0.3, 0, S.mouth[1] + 0.6], deep], 1.6));
+    if (w.walk) {                                         // up to the street and walk the rest: slow, but it gets there
+      leg(false, `Went up at ${hk.name} and walked to Emma`, r, w.walk); await wait(2.4); if (!ok()) return;
+      const b = await dip(`${w.walk} minutes on foot`, 1.6); addMin(w.walk, true); cover = b; return 'walk';
+    }
     if (w.ok && !closed) {
       leg(true, `Followed the ${name} signs`, r); await wait(2.4); if (!ok()) return;
       const b = await dip('', 0.3); addMin(2); cover = b; return w.ride || null;

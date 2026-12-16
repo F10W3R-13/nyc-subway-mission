@@ -19,6 +19,7 @@ export const SLOTS = {
   ts1: { seven: 0, shuttle: 1, exit: 2, nqrw: 3, ace: 4 },
   gc: { flushing: 0, shuttle: 1, exit: 2, mn: 3, seven: 4 },
   tsS: { red: 0, ace: 1, exit: 2, nqrw: 4 },
+  bp: { seven: 0, up: 1, exit: 2, down: 3 },
 };
 
 export function buildHall(def) {

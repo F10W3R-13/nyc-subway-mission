@@ -22,9 +22,17 @@ const BAD = {
   4: { train_s59: 'lc', getOff: 'early-walk' },
   5: { train_s51: ['back', 'ex', 'lc'], hall_gc: ['flushing', 'shuttle', 'seven'], hall_tsS: ['exit', 'nqrw'], exitCM: ['e34', 'e35'], delay_times: 'q', hold: 'stay' },
 };
+// alt: the other right ways the map shows (7 to 5 Av, then the B D F M; or up to the street there and walk)
+const ALT = {
+  3: { hall_ts1: 'seven', hall_bp: ['up', 'down'] },
+  4: { hall_gc: 'seven', getOff_s5av: 'off', hall_bp: 'down' },
+  5: { hall_gc: ['shuttle', 'seven'], getOff_s5av: 'off', hall_bp: 'exit' },
+};
 const BAD_ALL = { map: ['penn', 'herald'], entrance: ['e123'], pay: 'tap', stairs: ['uptown', 'downtown'], wrongPlatform: 'back', train: ['back', 'q'], delay: 'q', exit: 'e32', exitC: ['e34', 'e35'], lost: 'walk', lostM: 'walk', between: 'wait' };
 function choice(level, tag, id, n, rideLast) {
   const base = id.replace(/_(s57|s50|s59|s51|times|ts1|gc|tsS)$/, m => (id.startsWith('entrance') || id.startsWith('stairs') || id.startsWith('wrongPlatform') || id.startsWith('entranceBack') ? '' : m));
+  if (tag === 'alt' && ALT[level] && ALT[level][id] !== undefined) { const v = ALT[level][id]; return Array.isArray(v) ? v[Math.min(n, v.length - 1)] : v; }
+  if (tag === 'alt') tag = 'good';
   if (id.startsWith('getOff_')) {
     const style = tag === 'bad' ? BAD[level].getOff || 'miss' : 'good';
     if (style === 'good') return rideLast ? 'off' : 'stay';
@@ -85,7 +93,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 let fail = false;
 for (const level of levels) for (const tag of tags) {
   const r = await play(browser, level, tag);
-  const ok = r.done && !r.errs.length && (tag === 'good' ? r.wrong === 0 : r.wrong > 0);
+  const ok = r.done && !r.errs.length && (tag === 'good' ? r.wrong === 0 : tag === 'alt' ? true : r.wrong > 0);
   fail ||= !ok;
   console.log(`${ok ? 'ok ' : 'FAIL'} L${level} ${tag}: ${r.order.length} decisions, ${r.wrong} wrong, arrived ${Math.floor(r.min / 60) % 12}:${String(Math.round(r.min) % 60).padStart(2, '0')}, ${r.t}s, ${r.hits} camera hits${r.errs.length ? ' · ' + r.errs.join(' | ') : ''}\n    ${r.order.join(' > ')}`);
 }

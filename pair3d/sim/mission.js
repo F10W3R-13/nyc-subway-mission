@@ -227,12 +227,16 @@ const ST42_1 = { key: 's42_1', name: 'Times Sq–42 St', say: 'Times Square–42
 const ST51 = { key: 's51', name: '51 St', say: '51st Street', arrive: 'This is 51st Street.', plate: '51 · 51ST STREET · 51', wall: '#e9e3d3', band: GREEN, ink: '#f6eed6', walk: 24, demo: { good: sayStay('Fifty-first Street'), oops: sayStay('Fifty-first Street') } };
 const STGC = { key: 'sgc', name: 'Grand Central–42 St', say: 'Grand Central–42nd Street', arrive: 'This is Grand Central–42nd Street. Transfer is available to the 7 and the shuttle to Times Square.', plate: 'GRAND CENTRAL', wall: '#efe9dc', band: GREEN, ink: '#f6eed6', crowd: true, walk: 20, demo: { good: sayOff('Grand Central'), oops: sayOff('Grand Central') } };
 const STGC6 = { ...STGC, key: 'sgc6', arrive: 'This is Grand Central–42nd Street, the last stop on this train. Everyone please leave the train. Transfer is available to the 7 and the shuttle to Times Square.', last: true };
-const ST5AV = { key: 's5av', name: '5 Av', say: '5th Avenue–Bryant Park', arrive: 'This is 5th Avenue–Bryant Park.', plate: '5 AV · BRYANT PARK', wall: '#e8e2d6', band: PURPLE, ink: '#f6eed6', walk: 12, demo: { good: sayStay('Fifth Avenue'), oops: sayStay('Fifth Avenue') } };
+const ST5AV = { key: 's5av', name: '5 Av', say: '5th Avenue–Bryant Park', xfer: 'bp', arrive: 'This is 5th Avenue–Bryant Park. Transfer is available to the B, D, F, M trains at 42nd Street–Bryant Park.', plate: '5 AV · BRYANT PARK', wall: '#e8e2d6', band: PURPLE, ink: '#f6eed6', walk: 12, demo: { good: sayStay('Fifth Avenue'), oops: sayStay('Fifth Avenue') } };
 const ST42_7 = { key: 's42_7', name: 'Times Sq–42 St', say: 'Times Square–42nd Street', arrive: 'This is Times Square–42nd Street. Transfer is available to the N, Q, R, W, 1, 2, 3, A, C and E trains.', plate: '42 · TIMES SQ · 42', wall: '#efe9dc', band: PURPLE, ink: '#f6eed6', crowd: true, walk: 11, demo: { good: sayOff('Times Square'), oops: sayOff('Times Square') } };
 const ST42_S = { key: 's42_s', name: 'Times Sq–42 St', say: 'Times Square', arrive: 'This is Times Square, the last stop on this train. Everyone please leave the train.', plate: 'TIMES SQUARE', wall: '#efe9dc', band: '#555a60', ink: '#f6eed6', crowd: true, last: true };
 STOPS.Q[0].walk = 11; STOPS.R[0].walk = 15; STOPS.R[1].walk = 11;
+// 5 Av on the 7 from Times Sq: the stop where they change to the B D F M (the end of that ride)
+const ST5AV_E = { ...ST5AV, key: 's5av_e', demo: { good: sayOff('Fifth Avenue'), oops: sayStay('Fifth Avenue') } };
+// 34 St–Herald Sq reached on the B D F M (6 Av line)
+const ST34F = { ...ST34, key: 's34f', arrive: '34th Street–Herald Square. Transfer is available to the N, Q, R, W trains.', band: '#c4511c', demo: D.getOff.demo };
 const ST34L1 = { ...ST34, demo: D.getOff.demo };
-export const MORE_STOPS = { ST42_1, ST51, STGC, STGC6, ST5AV, ST42_7, ST42_S };
+export const MORE_STOPS = { ST42_1, ST51, STGC, STGC6, ST5AV, ST42_7, ST42_S, ST5AV_E, ST34F };
 
 // the start and change stations. kind sets the trains on the downtown island:
 // nqrw = Q express / R local; one = 1 local, 2 express passing through; lex = 4 express / 6 local; six = 6 local, 4 passing
@@ -241,11 +245,11 @@ export const SDEF = {
     up: 'This is an uptown W local train to Astoria. The next stop is 5th Avenue–59th Street.', upNext: '5 Av/59 St' },
   times: { key: 'times', map: 'times', name: 'Times Sq–42 St', mosaic: 'TIMES SQUARE', expressNext: '34 St–Herald Sq', localStops: '34 St · 28 St · 23 St', streets: ['W 42 St', 'Broadway'], band: 0x5b3a8c, other: { label: '42 St–Port Authority', routes: ['A', 'C', 'E'] }, kind: 'nqrw',
     up: 'This is an uptown W local train to Astoria. The next stop is 49th Street.', upNext: '49 St' },
-  s50: { key: 's50', map: 's50_1', name: '50 St', mosaic: '50TH STREET', routes: ['1'], exRoutes: ['2', '3'], exText: 'Express · these trains do not stop here', lcRoutes: ['1'], lcText: 'Every stop · Times Sq–42 St · 34 St–Penn Station', upName: 'Uptown & The Bronx', downName: 'Downtown', streets: ['W 50 St', 'Broadway'], band: 0xa8322a, other: { label: '50 St', routes: ['C', 'E'] }, kind: 'one',
+  s50: { key: 's50', map: 's50_1', name: '50 St', mosaic: '50TH STREET', routes: ['1'], exRoutes: ['2', '3'], exText: 'Express · these trains do not stop here', lcRoutes: ['1'], lcText: 'Every stop · Times Sq–42 St · 34 St–Penn Station', upName: 'Uptown & The Bronx', downName: 'Downtown', streets: ['W 50 St', 'Broadway'], band: 0xa8322a, other: { label: '50 St', routes: ['1'], only: 'Uptown only' }, kind: 'one',   // the 1 at 50 St has separate uptown and downtown entrances
     up: 'This is an uptown 1 train to Van Cortlandt Park. The next stop is 59th Street–Columbus Circle.', upNext: '59 St–Columbus Circle' },
-  s59: { key: 's59', map: 's59', name: 'Lexington Av–59 St', mosaic: '59TH STREET', routes: ['4', '5', '6'], exRoutes: ['4', '5'], exText: 'Next stop Grand Central–42 St', lcRoutes: ['6'], lcText: 'Every stop · 51 St · Grand Central (last stop today)', upName: 'Uptown & The Bronx', downName: 'Downtown & Brooklyn', streets: ['E 59 St', 'Lexington Av'], band: 0x2e7d3e, other: { label: 'Lexington Av–63 St', routes: ['F', 'Q'] }, kind: 'lex',
+  s59: { key: 's59', map: 's59', name: 'Lexington Av–59 St', mosaic: '59TH STREET', routes: ['4', '5', '6'], exRoutes: ['4', '5'], exText: 'Next stop Grand Central–42 St', lcRoutes: ['6'], lcText: 'Every stop · 51 St · Grand Central (last stop today)', upName: 'Uptown & The Bronx', downName: 'Downtown & Brooklyn', streets: ['E 59 St', 'Lexington Av'], band: 0x2e7d3e, other: { label: '59 St', routes: ['4', '5', '6'], only: 'Uptown only' }, kind: 'lex',
     up: 'This is an uptown 6 train to Pelham Bay Park. The next stop is 68th Street–Hunter College.', upNext: '68 St' },
-  s51: { key: 's51', map: 's51', name: '51 St', mosaic: '51ST STREET', routes: ['6'], exRoutes: ['4', '5'], exText: 'Express · these trains do not stop here', lcRoutes: ['6'], lcText: 'Every stop · Grand Central (last stop today)', upName: 'Uptown & The Bronx', downName: 'Downtown', streets: ['E 51 St', 'Lexington Av'], band: 0x2e7d3e, other: { label: 'Lexington Av–53 St', routes: ['E', 'M'] }, kind: 'six',
+  s51: { key: 's51', map: 's51', name: '51 St', mosaic: '51ST STREET', routes: ['6'], exRoutes: ['4', '5'], exText: 'Express · these trains do not stop here', lcRoutes: ['6'], lcText: 'Every stop · Grand Central (last stop today)', upName: 'Uptown & The Bronx', downName: 'Downtown', streets: ['E 51 St', 'Lexington Av'], band: 0x2e7d3e, other: { label: '51 St', routes: ['6'], only: 'Uptown only' }, kind: 'six',
     up: 'This is an uptown 6 train to Pelham Bay Park. The next stop is 59th Street.', upNext: '59 St' },
 };
 // trains on each track. pass = runs through without stopping
@@ -273,6 +277,10 @@ export const RIDES = {
   s59_6: { route: '6', bound: 'a Grand Central–bound 6',  dest: 'Grand Central', sub: 'Local', from: 'Lexington Av–59 St', list: ['59 St', '51 St', 'Grand Central'], stops: [ST51, STGC6], at: [1250, _st(42)], change: true },
   s51_6: { route: '6', bound: 'a Grand Central–bound 6',  dest: 'Grand Central', sub: 'Local', from: '51 St', list: ['51 St', 'Grand Central'], stops: [STGC6], at: [1250, _st(42)], change: true },
   gcS: { route: 'S', dest: 'Times Sq', sub: 'Shuttle', from: 'Grand Central', list: ['Grand Central', 'Times Sq'], stops: [ST42_S], at: [665, _st(42.8)], change: true },
+  // the 7 one stop east from Times Sq, to change to the B D F M at 5 Av–Bryant Pk (next = the hall after the last stop)
+  ts7: { route: '7', bound: 'a Flushing–bound 7',  dest: 'Flushing–Main St', sub: 'Local', from: 'Times Sq–42 St', list: ['Times Sq', '5 Av', 'Grand Central', 'Vernon Blvd'], stops: [ST5AV_E], at: [970, _st(42)], over: { name: 'Grand Central–42 St', cost: 6, pts: [[1250, _st(42)]] }, change: true, next: 'bp' },
+  // the B D F M one stop down 6 Av, from 42 St–Bryant Pk to 34 St–Herald Sq
+  bpD: { route: 'F', bound: 'a Coney Island–bound F',  dest: 'Coney Island', sub: 'Local', from: '42 St–Bryant Pk', list: ['42 St', '34 St', '23 St', '14 St'], stops: [ST34F], at: [810, _st(34)], over: { name: '23 St', cost: 6, pts: [[810, _st(23)]] } },
   gc7: { route: '7', bound: 'a 34th Street–Hudson Yards–bound 7',  dest: '34 St–Hudson Yards', sub: 'Local', from: 'Grand Central', list: ['Grand Central', '5 Av', 'Times Sq', 'Hudson Yds'], stops: [ST5AV, ST42_7], at: [650, _st(42)], over: { name: '34 St–Hudson Yards', cost: 8, pts: [[560, _st(40.6)], [330, _st(36.3)], [230, _st(34)]] }, change: true },
 };
 
@@ -282,7 +290,7 @@ export const HALLS = {
   ts1: { key: 'ts1', name: 'Times Sq–42 St', band: '#b52b26', mosaic: 'TIMES SQ', from: 'the 1 train',
     ways: [
       { id: 'nqrw', text: 'Downtown & Uptown', routes: ['N', 'Q', 'R', 'W'], ok: true, re: /\b(n|q|r|w)\b(?:[\s,]*(?:and\s+)?\b(n|q|r|w)\b)+|\b(q|r) (train|line)s?\b|yellow/i },
-      { id: 'seven', text: 'Flushing · Hudson Yards', routes: ['7'], find: 'The 7 train platform. The 7 does not go to 34 St–Herald Sq.', re: /\b(7|seven) (train|line)s?\b|purple|flushing/i },
+      { id: 'seven', text: 'Flushing · Hudson Yards', routes: ['7'], ok: true, ride: 'ts7', re: /\b(7|seven) (train|line)s?\b|purple|flushing/i },   // one stop east to 5 Av, then the B D F M: longer, but it works
       { id: 'shuttle', text: 'Shuttle to Grand Central', routes: ['S'], find: 'The shuttle to Grand Central. That goes east, not down to 34 St.', re: /shuttle|grand central/i },
       { id: 'ace', text: '8 Av', routes: ['A', 'C', 'E'], find: 'The A C E trains on 8 Av. They go to Penn Station, not Herald Sq.', re: /\b(a|c|e)\b(?:[\s,]*(?:and\s+)?\b(a|c|e)\b)+|8(th)? (av|ave|avenue)|eighth|blue/i },
       { id: 'exit', text: 'Exit · 42 St & 7 Av', exit: true, find: 'Stairs up to the street. You would leave the station and pay again.', re: /\bexit\b|street|outside|stairs up/i },
@@ -294,6 +302,14 @@ export const HALLS = {
       { id: 'flushing', text: 'Flushing · Queens', routes: ['7'], find: 'The 7 to Flushing goes east, to Queens. Wrong way.', re: /flushing|queens|east(bound)?/i },
       { id: 'mn', text: 'Metro-North Railroad', find: 'Metro-North trains go out of the city. Not a subway.', re: /metro|railroad|north/i },
       { id: 'exit', text: 'Exit · 42 St & Lexington Av', exit: true, find: 'Stairs up to the street. You would leave the station and pay again.', re: /\bexit\b|street|outside|stairs up/i },
+    ] },
+  // 5 Av (7) and 42 St–Bryant Pk (B D F M) are one station joined by a passage
+  bp: { key: 'bp', name: '5 Av–Bryant Pk', band: '#c4511c', mosaic: 'BRYANT PARK', from: 'the 7',
+    ways: [
+      { id: 'seven', text: 'Times Sq · Grand Central', routes: ['7'], find: 'Back to the 7 platform. The B D F M downstairs goes straight to 34 St.', re: /\b(7|seven) (train|line)s?\b|purple|back/i },
+      { id: 'up', text: 'Uptown & Queens', routes: ['B', 'D', 'F', 'M'], find: 'The uptown platform. Uptown goes away from 34 St.', re: /uptown|queens|north/i },
+      { id: 'exit', text: 'Exit · 42 St & 6 Av', exit: true, walk: 12, re: /\bexit\b|street|outside|stairs up|walk/i },
+      { id: 'down', text: 'Downtown & Brooklyn', routes: ['B', 'D', 'F', 'M'], ok: true, ride: 'bpD', re: /downtown|brooklyn|south|\b(b|d|f|m)\b(?:[\s,]*(?:and\s+)?\b(b|d|f|m)\b)+|\b(b|d|f|m) (train|line)s?\b|orange/i },
     ] },
   tsS: { key: 'tsS', name: 'Times Sq–42 St', band: '#7a3a8c', mosaic: 'TIMES SQ', from: 'the shuttle or the 7',
     ways: [

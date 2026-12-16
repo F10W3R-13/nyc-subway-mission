@@ -48,15 +48,72 @@ registerProcessor("pcm16", Pcm16);`;
   }
 
   function turnOf(m) {
-    const words = (m.words || []).map(w => ({ text: w.text, start: w.start, end: w.end, speaker: w.speaker || "" }));
+    const words = (m.words || []).map(w => ({ text: w.text, start: w.start, end: w.end, speaker: w.speaker || "", fin: !!w.word_is_final }));
     return {
       order: m.turn_order, text: m.transcript || "", final: !!(m.end_of_turn && m.turn_is_formatted),
       speaker: m.speaker_label || "PENDING", words, at: performance.now()
     };
   }
 
+  // In a noisy classroom the service hears speech all the time, so a turn may never end: one "turn" can
+  // run for a whole minute and hold both players. So each turn is cut into pieces as its words become
+  // final: a new piece starts where the speaker label of the words changes or after a 1.2 s gap, and a
+  // piece is handed on as final once something follows it (or 1.5 s pass after its last word).
+  // A quiet room gives the same result as before: one piece per turn, final at the end of the turn.
+  // Each piece has its own order (turn * 100 + n) and the speaker most of its words have.
+  const GAP = 1200, HOLD = 1500;
+  function splitter(emit) {
+    const open = new Map(); // turn order -> { cursor: end ms of the last word handed on, k: pieces so far }
+    const who = ws => {
+      const n = {}; for (const w of ws) if (w.speaker && w.speaker !== "PENDING") n[w.speaker] = (n[w.speaker] || 0) + 1;
+      return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || "";
+    };
+    const runs = ws => {
+      const out = []; let cur = [], spk = "";
+      for (const w of ws) {
+        const s = w.speaker && w.speaker !== "PENDING" ? w.speaker : "";
+        const prev = cur[cur.length - 1];
+        if (cur.length && ((s && spk && s !== spk) || w.start - prev.end > GAP)) { out.push(cur); cur = []; spk = ""; }
+        cur.push(w); if (s && !spk) spk = s;
+      }
+      if (cur.length) out.push(cur);
+      return out;
+    };
+    return (t, nowMs) => {
+      const st = open.get(t.order) || { cursor: -1, k: 0 };
+      open.set(t.order, st);
+      const rest = t.words.length ? t.words.filter(w => w.start > st.cursor) : [];
+      const send = (ws, final, text) => {
+        const piece = { ...t, order: t.order * 100 + st.k, final, words: ws, speaker: who(ws) || t.speaker,
+          text: text != null ? text : ws.map(w => w.text).join(" ") };
+        if (final) { st.k++; st.cursor = ws[ws.length - 1].end; }
+        emit(piece);
+      };
+      if (t.final) {
+        open.delete(t.order);
+        if (!t.words.length) { if (!st.k) emit({ ...t, order: t.order * 100 }); return; }
+        const rs = runs(rest);
+        // nothing was handed on early: keep the service's formatted text when it is one piece
+        if (!st.k && rs.length === 1) return send(rs[0], true, t.text);
+        rs.forEach(r => send(r, true));
+        return;
+      }
+      let n = 0; while (n < rest.length && rest[n].fin) n++;
+      const done = runs(rest.slice(0, n));
+      done.forEach((r, i) => {
+        const last = r[r.length - 1], spk = who(r);
+        // the last final piece waits: the same voice may still be in the middle of its sentence
+        const other = rest.slice(n).some(w => w.speaker && w.speaker !== "PENDING" && spk && w.speaker !== spk);
+        if (i < done.length - 1 || other || nowMs - last.end > HOLD) send(r, true);
+      });
+      const left = t.words.filter(w => w.start > st.cursor);
+      if (left.length) send(left, false);
+    };
+  }
+
   async function start(o) {
-    const onTurn = o.onTurn || (() => {}), onStatus = o.onStatus || (() => {});
+    const split = splitter(o.onTurn || (() => {}));
+    const onTurn = (t) => split(t, t.audioMs), onStatus = o.onStatus || (() => {});
     onStatus("connecting");
     const tok = o.token || await token(o.code);
     const q = new URLSearchParams({ speech_model: "assemblyai-stt-3-7-realtime", sample_rate: RATE, encoding: "pcm_s16le", speaker_labels: "true" });
@@ -77,23 +134,24 @@ registerProcessor("pcm16", Pcm16);`;
     // Then a fresh token opens a new socket on the same microphone, up to RETRIES times in a row.
     // Only when that fails does the caller get "error". A new socket restarts turn_order and speaker labels,
     // so each turn carries `session` (0, 1, 2…) and `order` is made unique across sessions.
-    let ws = null, gen = -1, t0 = 0, closed = false, stopping = false, done, lastErr = "";
+    let ws = null, gen = -1, t0 = 0, s0 = 0, closed = false, stopping = false, done, lastErr = "";
     const ended = new Promise(r => (done = r));
     const gate = o.gate || null; // push-to-talk: send silence while nobody holds a button
     node.port.onmessage = e => {
       if (!ws || ws.readyState !== 1) return;
       if (!t0) t0 = performance.now();
+      if (!s0) s0 = performance.now(); // word times count from the start of each socket's audio
       ws.send(gate && !gate() ? new ArrayBuffer(e.data.byteLength) : e.data);
     };
     function open(tk) {
-      q.set("token", tk); gen++;
+      q.set("token", tk); gen++; s0 = 0;
       // Open the socket only after the awaits above, so no message (Begin) can arrive before the handlers exist.
       const sock = new WebSocket(`${o.wsUrl || WS_URL}?${q}`), g = gen;
       sock.binaryType = "arraybuffer";
       sock.onmessage = e => {
         let m; try { m = JSON.parse(e.data); } catch { return; }
         if (m.type === "Begin") { tries = 0; onStatus("live", m); }
-        else if (m.type === "Turn") { const t = turnOf(m); t.session = g; t.order = g * 1e6 + (t.order || 0); t.audioMs = t0 ? t.at - t0 : 0; onTurn(t); }
+        else if (m.type === "Turn") { const t = turnOf(m); t.session = g; t.order = g * 1e4 + (t.order || 0); t.audioMs = s0 ? t.at - s0 : 0; onTurn(t); }
         else if (m.type === "Termination") { if (stopping) done(m); }
         else if (m.type === "Error") lastErr = String(m.error || m.error_code || "");
       };
