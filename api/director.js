@@ -194,7 +194,7 @@ function sanitize(raw, q) {
 }
 
 module.exports = async (req, res) => {
-  const body = gate(req, res);
+  const body = await gate(req, res);
   if (!body) return;
   const q = readRequest(body);
   if (q.error) return res.status(413).json({ error: "too_large", field: q.error });

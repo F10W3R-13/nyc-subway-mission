@@ -1703,7 +1703,10 @@ $('again').onclick = () => { vis('result', false); toTitle(); };
 function startReport() {
   const payload = { code: CODE(), level: LV, mission: { id: MISSION.id, goal: MISSION.goal }, names: talk.names, turns: talk.turns.map(t => ({ who: t.who, text: t.text, t: t.t })),
     steps: [...new Set(G.steps.map(x => x.n))].map(n => [...G.steps].reverse().find(x => x.n === n)).filter(Boolean).slice(0, 12),
-    legs: G.legs.slice(0, 12).map(l => ({ text: l.text, ok: !!l.ok, cost: l.cost || 0 })), events: G.events, seconds: G.seconds || 0 };
+    legs: G.legs.slice(0, 12).map(l => ({ text: l.text, ok: !!l.ok, cost: l.cost || 0 })), events: G.events, seconds: G.seconds || 0,
+    // saved for the teacher page when a team code was used (see api/report.js)
+    result: (() => { const late = G.min - MISSION.dueMin, s = stats(), tot = s.A.words + s.B.words || 1;
+      return { stars: late > 0 ? 1 : G.wrong ? 2 : 3, late, wrong: G.wrong, arrive: fmt(G.min), trip: TR ? TR.code : '', shareA: Math.round(s.A.words / tot * 100), mode: talk.mode }; })() };
   G.repAt = performance.now();
   return (G.rep = askReport(payload, CODE() ? {} : { fetch: async () => ({ ok: false }) }));
 }

@@ -1,25 +1,28 @@
 // Shared helpers for /api/director and /api/report (the leading "_" keeps Vercel from deploying this file as a function).
 // Nothing here logs student words: errors are logged as short codes only.
 const crypto = require("crypto");
+const store = require("./_store");
 
 // OpenCode moved its API from /zen/... to /inference/... (Console, late 2026): pay-as-you-go first, then Go,
 // then the old paths in case a key only works there. A path that answers 401/402/403/404/410 is skipped.
 const ENDPOINTS = ["https://opencode.ai/inference/openai/v1/chat/completions", "https://opencode.ai/inference/go/openai/v1/chat/completions",
   "https://opencode.ai/zen/v1/chat/completions", "https://opencode.ai/zen/go/v1/chat/completions"];
 
-// Parse the body, check method and class code. Returns the body, or null after sending an error.
-function gate(req, res) {
+// Parse the body, check method and code (the shared class code or a team code from /teacher.html).
+// Resolves to the body, or null after sending an error. body._team is set when a team code was used.
+async function gate(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") { res.status(405).json({ error: "method" }); return null; }
-  if (!process.env.CLASS_CODE) { res.status(500).json({ error: "not_configured" }); return null; }
+  if (!process.env.CLASS_CODE && !store.has()) { res.status(500).json({ error: "not_configured" }); return null; }
   let body = req.body;
   if (typeof body === "string") {
     if (body.length > 40000) { res.status(413).json({ error: "too_large" }); return null; }
     try { body = JSON.parse(body); } catch { body = null; }
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) { res.status(400).json({ error: "input" }); return null; }
-  const code = String(body.code || "").trim().toLowerCase();
-  if (code !== String(process.env.CLASS_CODE).trim().toLowerCase()) { res.status(401).json({ error: "code" }); return null; }
+  const ok = await store.checkCode(body.code);
+  if (!ok) { res.status(401).json({ error: "code" }); return null; }
+  Object.defineProperty(body, "_team", { value: ok.kind === "team" ? ok : null, enumerable: false });
   return body;
 }
 

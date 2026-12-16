@@ -87,7 +87,7 @@ function validate(out, r) {
 }
 
 module.exports = async (req, res) => {
-  const b = gate(req, res); if (!b) return;
+  const b = await gate(req, res); if (!b) return;
   const r = readRequest(b);
   if (r.error) return res.status(400).json({ error: r.error });
   if (!r.turns.length) return res.status(200).json({ choice: null, proposer: null, agreed: false, event: null, hint: null });
