@@ -31,7 +31,7 @@ const G = {
   fringe: sph(1, 14, 4, Math.PI / 2 - 1.2, 2.4, Math.PI * 0.2, Math.PI * 0.175),
   bob: sph(1, 18, 6, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9, Math.PI * 0.3, Math.PI * 0.36),
   ring: new THREE.TorusGeometry(1, 0.22, 6, 16).rotateX(Math.PI / 2),
-  smile: new THREE.TorusGeometry(0.02, 0.0055, 6, 12, Math.PI).rotateZ(Math.PI),
+  smile: new THREE.TorusGeometry(0.016, 0.0045, 5, 10, Math.PI).rotateZ(Math.PI),
   cone: new THREE.ConeGeometry(1, 1, 8),
 };
 const geoCache = new Map();
@@ -80,7 +80,7 @@ function parts3({ jacket, hair, pony, pants, skin, bag, hat }) {
     put(head, G.rbox, Hc, [s * 0.047, 0.035, 0.115], [0, s * 0.38, -s * 0.16], [0.03, 0.007, 0.008]);   // eyebrow
     put(head, G.ball, Sd, [s * 0.079, -0.034, 0.092], [0, s * 0.72, 0], [0.021, 0.015, 0.006]);  // blush
   }
-  put(head, G.smile, col(0x8a3d36), [0, -0.033, 0.118]);
+  put(head, G.smile, col(0x7a4038), [0, -0.036, 0.1145]);
   put(head, G.ball, mix(skin, 0xd98a6a, 0.35), [0, -0.012, 0.125], [0, 0, 0], [0.011, 0.009, 0.008]);   // nose
   if (hat) {
     put(head, G.dome, col(hat), [0, 0.012, -0.004], [-0.16, 0, 0], [0.136, 0.14, 0.134]);

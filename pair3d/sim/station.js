@@ -3,7 +3,7 @@
 // Broadway line platforms at the bottom (downtown island in front, uptown island behind the columns).
 // x runs along the tracks, z goes from the cut face (+z, the camera side) to the back wall, y is up.
 import * as THREE from 'three';
-import { mat, metal, glow, box, cyl, canvasTex, font, drawBullet, sign, signRow, drawArrow, instanced, subwayTile, speckle, tactile, earth, rng, HELV } from './kit.js';
+import { mat, metal, glow, box, cyl, canvasTex, font, drawBullet, sign, signRow, drawArrow, instanced, subwayTile, speckle, tactile, earth, rng, HELV, floorTiles, poster } from './kit.js';
 import { person } from './people.js';
 import { paving, buildings, tree, lampPost, taxi, umbrella, mailbox, newsBox, trafficLight } from './street.js';
 
@@ -40,7 +40,7 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
     tileM: mat(0xffffff, { map: subwayTile([10, 2]), roughness: 0.35 }),
     tileX: mat(0xffffff, { map: subwayTile([0.55, 1.1]), roughness: 0.35 }),
     floor: mat(0xffffff, { map: speckle('#b4b0a8', [10, 2], 2600, 3), roughness: 0.85 }),
-    mezzFloor: mat(0xffffff, { map: speckle('#aea698', [8, 6], 2600, 5, ['rgba(120,90,60,.12)', 'rgba(255,255,255,.15)', 'rgba(60,60,60,.08)']), roughness: 0.6 }),
+    mezzFloor: mat(0xffffff, { map: floorTiles('#b9ad9a', [5, 4]), roughness: 0.5 }),
     side: mat(0xffffff, { map: speckle('#8d8b86', [4, 4], 900, 9), roughness: 0.9 }),
     edge: mat(0xffffff, { map: tactile([90, 1]), roughness: 0.7 }),
     rubbing: mat(0xe9e5dc, { roughness: 0.7 }),
@@ -59,7 +59,7 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
     maroon: mat(band, { roughness: 0.5 }),
     gold: mat(0xc49a3c, { roughness: 0.4, metalness: 0.3 }),
     steel: metal(0xc9cdd1, 0.28),
-    cab: mat(0xb9bec4, { metalness: 0.55, roughness: 0.5 }),
+    cab: metal(0xdfe3e7, 0.3),
     black: mat(0x141517, { roughness: 0.5 }),
     green: mat(0x245c3e, { roughness: 0.45, metalness: 0.2 }),
     wood: mat(0x9a6a3e, { roughness: 0.6 }),
@@ -288,6 +288,12 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
   // mezzanine lights: long ceiling troffers
   const mt = []; for (let x = L.mx0 + 2; x < L.mx1 - 1; x += 4) for (const z of [-11, -6, -1, 3]) mt.push({ p: [x, L.mezzCeil - 0.06, z] });
   add(instanced(new THREE.BoxGeometry(2.4, 0.06, 0.5), M.tube, mt, { cast: false }));
+  add(instanced(new THREE.BoxGeometry(2.6, 0.1, 0.66), M.fixture, mt.map(t => ({ p: [t.p[0], t.p[1] + 0.05, t.p[2]] })), { cast: false }));
+  // ceiling beams across the room and a tiled wainscot, so the box reads as a station hall
+  { const bm = []; for (let x = L.mx0 + 4; x < L.mx1 - 1; x += 4) bm.push({ p: [x, L.mezzCeil - 0.11, (L.front + L.back) / 2] }); add(instanced(new THREE.BoxGeometry(0.3, 0.22, L.front - L.back), mat(0x8f897e, { roughness: 0.9 }), bm, { cast: false })); }
+  // two benches and bins against the back wall, a framed map on it
+  for (const bx of [-9.55, -1.75]) { add(box(1.9, 0.08, 0.5, M.wood, bx, L.mezz + 0.48, L.back + 0.42), box(1.9, 0.4, 0.06, M.wood, bx, L.mezz + 0.82, L.back + 0.16)); for (const dx of [-0.8, 0.8]) add(box(0.08, 0.48, 0.44, M.black, bx + dx, L.mezz + 0.24, L.back + 0.42)); }
+  for (const bx of [-5.65]) { const bin = cyl(0.26, 0.22, 0.8, mat(0x3a4a44, { roughness: 0.5, metalness: 0.3 }), 14); bin.position.set(bx, L.mezz + 0.4, L.back + 0.45); add(bin, cyl(0.28, 0.28, 0.06, M.black, 14).translateY(0)); bin.add(cyl(0.28, 0.28, 0.05, M.black, 14).translateY(0.42)); }
   // the turnstile line: cabinets with a three-arm rotor and an OMNY reader on top
   const gates = new THREE.Group(); add(gates);
   const gateZ = []; for (let z = -7.2; z <= 3.4; z += 1.32) gateZ.push(z);
@@ -296,7 +302,8 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
   gateZ.forEach((z, i) => {
     const g = new THREE.Group(); g.position.set(L.gates, L.mezz, z); gates.add(g);
     g.add(box(1.25, 1.0, 0.32, M.cab, 0, 0.5, 0, { r: 0.04 }));
-    g.add(box(1.27, 0.06, 0.36, mat(0x2b2d31, { roughness: 0.4 }), 0, 1.02, 0));
+    g.add(box(1.27, 0.06, 0.36, mat(0x2b2d31, { roughness: 0.4 }), 0, 1.02, 0), box(1.27, 0.12, 0.34, mat(0x2b2d31, { roughness: 0.6 }), 0, 0.06, 0), box(0.02, 0.5, 0.2, mat(0x0039a6, { roughness: 0.4 }), 0.635, 0.6, 0));
+    { const go = new THREE.Mesh(new THREE.CircleGeometry(0.05, 12), glow(0x3cff7a, 1.4)); go.rotation.y = Math.PI / 2; go.position.set(0.648, 0.72, 0); g.add(go); }
     const reader = new THREE.Group(); reader.position.set(0.32, 1.08, 0); g.add(reader);
     reader.add(box(0.24, 0.1, 0.3, M.black, 0, 0.02, 0));
     reader.add(box(0.06, 0.3, 0.3, M.black, -0.02, 0.2, 0));
@@ -316,7 +323,7 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
   add(box(L.mx1 - L.mx0, 0.4, 0.05, mat(0x5b3a32, { roughness: 0.6 }), (L.mx0 + L.mx1) / 2, L.mezz + 0.2, L.back + 0.03, { cast: false }));
   add(box(L.mx1 - L.mx0, 0.08, 0.05, mat(0x8a2f25, { roughness: 0.5 }), (L.mx0 + L.mx1) / 2, L.mezz + 2.75, L.back + 0.03, { cast: false }));
   [[-11.5, ['#2f6fd0', '#7fd0c0']], [-7.6, ['#f2a23a', '#e8523f']], [-3.7, ['#6d4bc4', '#e86aa8']], [0.2, ['#2aa56b', '#f0d24a']]].forEach(([px, [c1, c2]], i) => {
-    const t = canvasTex(256, 360, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, c1); g.addColorStop(1, c2); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(255,255,255,.9)'; x.beginPath(); x.arc(w * (0.3 + 0.1 * i), h * 0.36, 52, 0, 7); x.fill(); x.fillRect(34, h - 120, w - 68, 20); x.fillRect(34, h - 84, w - 130, 14); });
+    const t = poster(i);
     add(box(1.5, 2.06, 0.05, M.black, px, L.mezz + 1.6, L.back + 0.04, { cast: false })); const f = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 1.92), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, color: 0xcfcfcf })); f.position.set(px, L.mezz + 1.6, L.back + 0.07); add(f);
   });
   // fences from the turnstiles to the walls
@@ -326,7 +333,10 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
   }
   // station agent booth and fare machines on the unpaid side
   const booth = new THREE.Group(); booth.position.set(8, L.mezz, -10); add(booth);
-  booth.add(box(4, 1.0, 2.6, mat(0x6f7b85, { roughness: 0.5 }), 0, 0.5, 0), box(4, 1.3, 2.6, mat(0x9fd0e6, { transparent: true, opacity: 0.35, roughness: 0.1 }), 0, 1.65, 0), box(4.1, 0.5, 2.7, mat(0x23272c), 0, 2.55, 0));
+  booth.add(box(4, 1.0, 2.6, mat(0x35557a, { roughness: 0.5 }), 0, 0.5, 0), box(4, 1.3, 2.6, mat(0xbfe3f2, { transparent: true, opacity: 0.28, roughness: 0.08, depthWrite: false }), 0, 1.65, 0), box(4.1, 0.5, 2.7, mat(0x23272c), 0, 2.55, 0));
+  booth.add(box(4.1, 0.08, 2.75, M.steel, 0, 1.02, 0), box(4.06, 0.14, 2.66, M.gold, 0, 0.1, 0), box(1.0, 0.03, 0.4, M.steel, 0, 1.07, 1.3));   // counter, kick plate, the tray under the window
+  for (const px of [-1.98, 1.98]) for (const pz of [-1.28, 1.28]) booth.add(box(0.1, 1.3, 0.1, M.steel, px, 1.65, pz));
+  booth.add(box(0.9, 0.5, 0.06, mat(0x1b1d21), -1.1, 1.35, -0.5), box(0.8, 0.42, 0.02, glow(0x8fd0ff, 0.7), -1.1, 1.35, -0.46));   // the agent's screen
   const bTex = canvasTex(512, 96, (x, w, h) => { x.fillStyle = '#111'; x.fillRect(0, 0, w, h); font(x, 46); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Station Agent', w / 2, h / 2); });
   const bs = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.48), new THREE.MeshBasicMaterial({ map: bTex, toneMapped: false })); bs.position.set(0, 2.55, 1.36); booth.add(bs);
   const agent = person({ jacket: 0x2d3b5a, hair: 0x2a221e, bag: false }); agent.position.set(0, 0.1, -0.2); agent.rotation.y = 0.2; booth.add(agent);
@@ -334,6 +344,7 @@ export function buildStation({ name = 'Times Sq–42 St', mosaic = 'TIMES SQUARE
     const mv = new THREE.Group(); mv.position.set(11.5 + i * 1.3, L.mezz, L.back + 0.55); add(mv);
     mv.add(box(1.1, 1.9, 0.8, mat(0x2c2f35, { roughness: 0.5 }), 0, 0.95, 0, { r: 0.04 }));
     mv.add(box(0.8, 0.5, 0.02, glow(0x2a73d9, 0.9), 0, 1.35, 0.41), box(1.12, 0.2, 0.82, mat(i % 2 ? 0x0039a6 : 0xfccc0a, { roughness: 0.5 }), 0, 1.98, 0));
+    mv.add(box(0.5, 0.22, 0.03, M.steel, -0.12, 0.88, 0.41), box(0.18, 0.22, 0.03, mat(0xfccc0a, { roughness: 0.5 }), 0.32, 0.88, 0.41), box(0.7, 0.16, 0.06, M.black, 0, 0.5, 0.41), box(0.3, 0.05, 0.03, glow(0x3cff7a, 1.0), 0.2, 1.06, 0.41));
   }
   // directional signs in the paid area, facing riders walking in (+x side)
   const sDown = sign(1300, 240, (x, w, h) => { signRow(x, [{ arrow: 'downleft' }, downName], 30, 92, 66); signRow(x, routes.map(b => ({ b })), 120, 180, 56); }, { scale: 1 / 450 });
