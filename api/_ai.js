@@ -65,7 +65,11 @@ function wordShare(turns) {
 }
 
 // Call the LLM and return parsed JSON. Throws on HTTP error, bad JSON or timeout.
-async function callLLM({ model, system, prompt, temperature, maxTokens, timeoutMs, fetchImpl }) {
+// The endpoint that answered last time goes first (with an empty pay-as-you-go balance the Go path is the one that works).
+let preferred = 0;
+// effort: "none" turns DeepSeek's thinking off. Measured on the Go path (12-17): a scene call takes ~3.5 s with "none"
+// and 6-7+ s with "low" (180+ thinking tokens), which ran past the 7 s limit on every call of a real game.
+async function callLLM({ model, system, prompt, temperature, maxTokens, timeoutMs, fetchImpl, effort = "none" }) {
   const f = fetchImpl || fetch;
   if (!process.env.OPENCODE_API_KEY) throw new Error("no_key");
   const ctrl = new AbortController();
@@ -73,15 +77,18 @@ async function callLLM({ model, system, prompt, temperature, maxTokens, timeoutM
   const session = crypto.randomUUID();
   let last = "none";
   try {
-    for (const url of ENDPOINTS) {
+    const order = [preferred, ...ENDPOINTS.keys()].filter((v, i, a) => a.indexOf(v) === i);
+    for (const k of order) {
+      const url = ENDPOINTS[k];
       const r = await f(url, {
         method: "POST", signal: ctrl.signal,
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${process.env.OPENCODE_API_KEY}`, "x-opencode-session": session, "User-Agent": "speaking-missions-pair3d/1.0" },
-        body: JSON.stringify({ model, temperature, max_tokens: maxTokens, reasoning_effort: "low",
+        body: JSON.stringify({ model, temperature, max_tokens: maxTokens, reasoning_effort: effort,
           messages: [{ role: "system", content: system }, { role: "user", content: prompt }] }),
       });
       if ([401, 402, 403, 404, 410].includes(r.status)) { last = r.status; continue; }
       if (!r.ok) throw new Error("llm_" + r.status);
+      preferred = k;
       const j = await r.json();
       const text = (j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "";
       const m = String(text).match(/\{[\s\S]*\}/);

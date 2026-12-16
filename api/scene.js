@@ -6,7 +6,7 @@
 // answer 200 {fallback:true} and the browser uses its own rules. Student words are never logged.
 const { gate, clean, okWho, cleanTurns, wordShare, callLLM, errCode } = require("./_ai");
 
-const CFG = { timeoutMs: 7000 }; // tests shorten this
+const CFG = { timeoutMs: 8000 }; // tests shorten this
 const MODEL = () => process.env.DIRECTOR_MODEL || "deepseek-v4.1-flash";
 const ID = /^[A-Za-z0-9_]{1,24}$/;
 const LIMITS = { options: 6, events: 4, turns: 14, turnChars: 300 };
@@ -26,7 +26,7 @@ function readRequest(b) {
   };
 }
 
-const SYSTEM = `You are the game director of a speaking game for Korean middle-school English learners (CEFR A2).
+const SYSTEM = `You are the game director of a speaking game for Korean high-school students (they read English well but speak at about CEFR A2).
 Two students share one screen. They are finding their way through the New York subway and must TALK TO EACH OTHER in English to decide what to do. You only listen.
 The transcript comes from speech recognition: expect small errors, wrong words that sound similar, and missing punctuation. Be generous about grammar and pronunciation, strict about meaning.
 

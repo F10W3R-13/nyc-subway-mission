@@ -1157,12 +1157,19 @@ function showResult() {
   const low = shareA < 35 ? 'A' : shareA > 65 ? 'B' : null;
   $('coach').textContent = low ? `${nm(low)} spoke less this time. Next trip, ${nm(low)} suggests first.` : 'You shared the talking well. Try adding a reason with “because” next time.';
   vis('top', false); vis('dock', false); showPhone(false); vis('result', true);
+  G.rep = null; startReport();
 }
 $('again').onclick = () => { vis('result', false); toTitle(); };
+// The coach report is asked for as soon as the result shows, so it is usually ready when the players open it.
+function startReport() {
+  const payload = { code: CODE(), level: LV, mission: { id: MISSION.id, goal: MISSION.goal }, names: talk.names, turns: talk.turns.map(t => ({ who: t.who, text: t.text, t: t.t })),
+    steps: [...new Set(G.steps.map(x => x.n))].map(n => [...G.steps].reverse().find(x => x.n === n)).filter(Boolean).slice(0, 12),
+    legs: G.legs.slice(0, 12).map(l => ({ text: l.text, ok: !!l.ok, cost: l.cost || 0 })), events: G.events, seconds: G.seconds || 0 };
+  return (G.rep = askReport(payload, CODE() ? {} : { fetch: async () => ({ ok: false }) }));
+}
 $('full').onclick = async () => {
   $('repin').innerHTML = '<h2>Writing your feedback…</h2><p class="sub">The coach is reading what you said.</p>'; vis('result', false); vis('report', true);
-  const payload = { code: CODE(), mission: { id: MISSION.id, goal: MISSION.goal }, names: talk.names, turns: talk.turns.map(t => ({ who: t.who, text: t.text, t: t.t })), steps: [1, 2, 3, 4, 5].map(n => [...G.steps].reverse().find(x => x.n === n)).filter(Boolean), events: G.events, seconds: G.seconds || 0 };
-  const rep = await askReport(payload, CODE() ? {} : { fetch: async () => ({ ok: false }) });
+  const rep = await (G.rep || startReport());
   const pl = w => { const p = rep.players[w] || { good: [], next: {} }; return `<section class="${w.toLowerCase()}"><h3><i></i>${esc(nm(w))}</h3><h5>What went well</h5><ul>${(p.good || []).map(g => `<li>${esc(g)}</li>`).join('')}</ul><h5>Try next time</h5><p>${esc((p.next && p.next.text) || '')}</p>${p.next && p.next.example ? `<p><q>“${esc(p.next.example)}”</q></p>` : ''}${p.next && p.next.ko ? `<p class="ko">${esc(p.next.ko)}</p>` : ''}</section>`; };
   const scenes = []; for (const t of talk.turns) { const title = (D[t.scene] && D[t.scene].title) || ''; if (!scenes.length || scenes[scenes.length - 1].title !== title) scenes.push({ title, turns: [] }); scenes[scenes.length - 1].turns.push(t); }
   $('repin').innerHTML = `<h2>${esc(rep.headline)}</h2><p class="sub">${esc(rep.teamwork || '')}${rep.fallback ? ' · quick feedback (the AI coach is offline)' : ''}</p>

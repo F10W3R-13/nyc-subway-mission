@@ -68,7 +68,7 @@ export function ruleScene(d, turns) {
 // true when the rules are sure enough to act without waiting for the LLM
 export const confident = r => !!(r && r.choice && r.agreed);
 
-const API = { url: '/api/scene', code: '', online: null, timeoutMs: 7000 };
+const API = { url: '/api/scene', code: '', online: null, timeoutMs: 9000 };   // the server gives the LLM 8 s
 export const directorConfig = o => Object.assign(API, o);
 
 export async function askScene(d, turns, names) {
