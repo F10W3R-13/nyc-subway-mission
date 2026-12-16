@@ -44,7 +44,10 @@ registerProcessor("pcm16", Pcm16);`;
   }
 
   async function mic(deviceId) {
-    return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
+    // Measured with api/noise_bench (classroom talk mixed in, real AssemblyAI): noise suppression on was a
+    // little better on words and speaker labels than off; automatic gain added nothing and was a little worse
+    // on words, so it stays off. Echo cancellation keeps the laptop's own announcements out of the mic.
+    return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
   }
 
   function turnOf(m) {
