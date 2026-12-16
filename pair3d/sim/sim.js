@@ -13,8 +13,15 @@ import { st, ROUTES } from './papermap.js';
 import { STOPS, MISSION, D, EMMA, LEVELS, SLACK, SDEF, TRAINS, RIDES, PLANS, HALLS, EMMA_B } from './mission.js';
 import { entranceFor, stairsFor, trainFor, hallFor, exitFor, mapFor, HOLD, BETWEEN, LOST_M } from './plan.js';
 import { buildHall } from './hall.js';
+import { STATIONS, LINES, MEET, linesAt, complexOf, walkMin, rideMin, xferMin } from './net.js';
+import { graph, toEmma, runOf, exitWalk, WAIT } from './route.js';
+import { drawTrip, RULES, rng as rngT } from './trip.js';
+import { platformDef, aTrain, mapD, emmaFar, entranceD, entranceBackD, stairsD, wrongPlatformD, trainD, getOffD as getOffT, betweenD, hallDef, hallD, exitD, lostD } from './decide.js';
+import * as SAY from './pa-say.js';
 import { opt, onOption, setOption, drawOptions } from './options.js';
 import { PA_AUDIO } from './pa-audio.js';
+import { PA_PIECES } from './pa-pieces.js';
+import { paPlan } from './pa-join.js';
 import { nextSpeaker } from './director.js';
 import { talk, say, decide, hintNow, resetTalk, startMic, stopMic, hearPlayer, micOn, micLevel, directorConfig } from './talk.js';
 import { askReport } from '../ai-client.js';
@@ -40,37 +47,48 @@ function stationScene(opts) {
   const st = buildStation(opts); sc.add(st);
   return [sc, st];
 }
-const [heraldSc, HS] = stationScene({ band: 0x2d6b4f, name: '34 St–Herald Sq', mosaic: 'HERALD SQUARE', expressNext: '14 St–Union Sq', localStops: '28 St · 23 St · 14 St', seed: 44,
+// The station where the trip ends: its platform with exit signs, its street, and Emma waiting on a corner. Built for
+// the last station of each trip (Herald Sq until the first trip). lost = the corner a wrong exit comes up at.
+let heraldSc, HS, HU, closedTag, barrier, lostSet, heraldReady = false;
+function buildArrival(def, lost) {
+  [heraldSc, HS] = stationScene(def || { band: 0x2d6b4f, name: '34 St–Herald Sq', mosaic: 'HERALD SQUARE', expressNext: '14 St–Union Sq', localStops: '28 St · 23 St · 14 St', seed: 44,
   other: { label: '6 Av', routes: ['B', 'D', 'F', 'M'], note: 'B D F M trains, the other line' }, streets: ['W 34 St', 'Broadway'],
   exits: [{ x: -12.2, text: '34 St & Broadway', sub: 'North end of the platform', arrow: 'up' }, { x: -21.5, text: '32 St & 6 Av', sub: 'South end of the platform', arrow: 'left' }, { x: -5.4, text: '35 St & Broadway', sub: 'North end · Macy’s', arrow: 'up' }] });
-const HU = HS.userData;
+HU = HS.userData;
 heraldSc.userData.U = HU; heraldSc.userData.ST = HS;
-// level 5: a third exit, and a notice that closes the first one for the day
-HU.exitSigns[2].visible = false;
-const closedTag = (() => { const t = canvasTex(512, 128, (x, w, h) => { x.fillStyle = '#d8231f'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 8; x.strokeRect(8, 8, w - 16, h - 16); font(x, 64); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('CLOSED TODAY', w / 2, h / 2 + 3); });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.375), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, color: 0xeeeeee })); m.position.set(0.95, -0.12, 0.08); m.rotation.z = -0.08; HU.exitSigns[0].add(m); m.visible = false; return m; })();
+// a notice that closes one exit for the day
+closedTag = (() => { const t = canvasTex(512, 128, (x, w, h) => { x.fillStyle = '#d8231f'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 8; x.strokeRect(8, 8, w - 16, h - 16); font(x, 64); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('CLOSED TODAY', w / 2, h / 2 + 3); });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.375), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, color: 0xeeeeee })); m.position.set(0.95, -0.12, 0.08); m.rotation.z = -0.08; m.visible = false; return m; })();
 // a barrier at the foot of the closed exit stairs
-const barrier = new THREE.Group(); barrier.visible = false; heraldSc.add(barrier);
+barrier = new THREE.Group(); barrier.visible = false; heraldSc.add(barrier);
 { const bm = mat(0xf2f2f2, { roughness: 0.6 }), rm = mat(0xd8231f, { roughness: 0.6 });
   barrier.position.set(-10.2, 0, 0.0); for (const dz of [-0.75, 0.75]) barrier.add(box(0.06, 1.0, 0.06, bm, 0, 0.5, dz)); for (let i = 0; i < 5; i++) barrier.add(box(0.05, 0.16, 0.3, i % 2 ? bm : rm, 0, 0.85, -0.6 + i * 0.3)); }
 // The wrong exit comes up on another corner, so it must look like one: its own street signs (W 32 St, 6 Av, and the
 // "Korea Way" co-name the real block carries) and the shop signs of Koreatown along the block. Shown only there.
-const lostSet = new THREE.Group(); lostSet.visible = false; heraldSc.add(lostSet);
+lostSet = new THREE.Group(); lostSet.visible = false; heraldSc.add(lostSet);
+makeLost(lost);
+}
+// the corner a wrong exit comes up at: its street signs (and Koreatown's shops on W 32 St & 6 Av)
+function makeLost(lost) {
+  lostSet.clear(); HU.hot = HU.hot.filter(h => h.key !== 'pole32'); explore.hotspots = explore.hotspots.filter(h => h.key !== 'pole32');
 {
   const SY0 = L.street, sw0 = -5.6;
   const streetSign = (t, bg = '#0f6b3a') => { const tx = canvasTex(512, 96, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 4; x.strokeRect(6, 6, w - 12, h - 12); font(x, 56); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, w / 2, h / 2 + 2); }); return new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 0.03), [0, 0, 0, 0, 1, 1].map(k => (k ? new THREE.MeshBasicMaterial({ map: tx, toneMapped: false, color: 0xdddddd }) : mat(0x0f6b3a)))); };
   const pole = new THREE.Group(); pole.position.set(19.6, SY0, sw0 + 0.5); lostSet.add(pole);   // right of the station pylon in the street shot, clear of Emma's phone
   pole.add(box(0.1, 3.6, 0.1, mat(0x5a5f66, { metalness: 0.4, roughness: 0.5 }), 0, 1.8, 0));
-  [['W 32 St'], ['6 Av'], ['Korea Way', '#6b4a2a']].forEach(([t, bg], i) => { const m = streetSign(t, bg); m.position.set(i === 1 ? 0.07 : 0, 2.98 + i * 0.32, i === 1 ? 0 : 0.07); m.rotation.y = i === 1 ? Math.PI / 2 : 0; pole.add(m); });
-  HU.hot.push({ key: 'pole32', mesh: pole, label: '<b>Street signs</b> · W 32 St & 6 Av', shot: { pos: [19.6 + 1.8, SY0 + 3.0, sw0 + 4.2], look: [19.6, SY0 + 3.5, sw0 + 0.5] } });
+  (lost ? lost.split(' & ').map(t => [t]) : [['W 32 St'], ['6 Av'], ['Korea Way', '#6b4a2a']]).forEach(([t, bg], i) => { const m = streetSign(t, bg); m.position.set(i === 1 ? 0.07 : 0, 2.98 + i * 0.32, i === 1 ? 0 : 0.07); m.rotation.y = i === 1 ? Math.PI / 2 : 0; pole.add(m); });
+  const hp = { key: 'pole32', mesh: pole, label: '<b>Street signs</b> · ' + (lost || 'W 32 St & 6 Av'), shot: { pos: [19.6 + 1.8, SY0 + 3.0, sw0 + 4.2], look: [19.6, SY0 + 3.5, sw0 + 0.5] } };
+  HU.hot.push(hp); if (typeof heraldReady !== 'undefined' && heraldReady) explore.hotspots.push({ ...hp, scene: heraldSc });
   // vertical shop signs on the far side of the street
   const KF = "'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic','Nanum Gothic',sans-serif";
-  [['BBQ', '#d8382f'], ['카페', '#2f7d5b'], ['노래방', '#7a3fb0'], ['K-TOWN', '#1f5fae'], ['분식', '#e0912a'], ['HOTEL', '#30343f']].forEach(([t, c], i) => {
+  if (!lost || /32 St & 6 Av/.test(lost)) [['BBQ', '#d8382f'], ['카페', '#2f7d5b'], ['노래방', '#7a3fb0'], ['K-TOWN', '#1f5fae'], ['분식', '#e0912a'], ['HOTEL', '#30343f']].forEach(([t, c], i) => {
     const tx = canvasTex(96, 384, (x, w, h) => { x.fillStyle = c; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 5; x.strokeRect(5, 5, w - 10, h - 10); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; const ch = [...t]; const fs = Math.min(60, 330 / ch.length); x.font = `bold ${fs}px ${KF}`; ch.forEach((k, j) => x.fillText(k, w / 2, h / 2 + (j - (ch.length - 1) / 2) * fs * 1.05)); });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 3.2), new THREE.MeshBasicMaterial({ map: tx, toneMapped: false, color: 0xe6e6e6 }));
     m.position.set(4 + i * 4.2, SY0 + 2.9 + (i % 2) * 0.9, sw0 - 12.1 + 0.6); lostSet.add(m);
   });
 }
+}
+buildArrival();
 const clip = [new THREE.Plane(new THREE.Vector3(1, 0, 0), -L.x0 + 0.25), new THREE.Plane(new THREE.Vector3(-1, 0, 0), L.x1 + 0.25)];
 const clipTrain = t => t.traverse(o => { if (o.material) [].concat(o.material).forEach(m => (m.clippingPlanes = clip)); });
 
@@ -93,8 +111,8 @@ let shadowCap = 4096;
 quality.onChange = l => { if (l !== 2) return; shadowCap = 2048; for (const sc of [...Object.values(BUN).map(B => B.sc), heraldSc, ride, mapScene]) capShadows(sc); };
 function capShadows(sc) { sc?.traverse(o => { if (o.isLight && o.castShadow && o.shadow.mapSize.x > shadowCap) { o.shadow.mapSize.set(shadowCap, shadowCap); o.shadow.map?.dispose(); o.shadow.map = null; } }); }
 function bundle(key) {
-  if (BUN[key]) return BUN[key];
-  const def = SDEF[key] || key, T = TRAINS[def.kind] || TRAINS.nqrw;
+  if (typeof key === 'object') { if (BUN[key.key]) return BUN[key.key]; } else if (BUN[key]) return BUN[key];
+  const def = SDEF[key] || key, T = def.T || TRAINS[def.kind] || TRAINS.nqrw; key = def.key || key;
   const [sc, stg] = stationScene(def); const U = stg.userData;
   const trains = {};
   if (!def.noTrains) {
@@ -120,11 +138,11 @@ function keepOnly(keys) {
     B.sc.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); });
   }
 }
-const hrTrain = train({ route: 'R', dest: 'Bay Ridge–95 St', sub: 'Local', cars: 5, stops: { list: runList(RIDES.s57R.list).list, next: 4 } });
+let hrTrain = train({ route: 'R', dest: 'Bay Ridge–95 St', sub: 'Local', cars: 5, stops: { list: runList(RIDES.s57R.list).list, next: 4 } });
 hrTrain.position.set(-13.6 + 2.0, 0, L.trk.dtLocal); hrTrain.visible = false; heraldSc.add(hrTrain);
 hrTrain.remove(hrTrain.userData.head, hrTrain.userData.head.target); hrTrain.userData.cars.forEach((c, i) => { if (i !== 2) c.traverse(o => { if (o.isPointLight) o.parent.remove(o); }); });
 // at Herald Sq: the same Q stopped with its doors open, the players, and Emma waiting on the corner
-const hTrain = train({ route: 'Q', dest: 'Coney Island', sub: 'Express', cars: 5, stops: { list: runList(RIDES.s57Q.list).list, next: 3 } });
+let hTrain = train({ route: 'Q', dest: 'Coney Island', sub: 'Express', cars: 5, stops: { list: runList(RIDES.s57Q.list).list, next: 3 } });
 hTrain.position.set(-13.6 - 0 + 2.0, 0, L.trk.dtExpress); clipTrain(hTrain); heraldSc.add(hTrain);
 const hA = person(KIDS.A), hB = person(KIDS.B), emma = person({ jacket: 0x8a5cd6, hair: 0x5a3a22, pony: true, pants: 0x3a3550 });
 heraldSc.add(hA, hB, emma);
@@ -187,7 +205,7 @@ const rideKey = new THREE.DirectionalLight(0xfff1d6, 0.6); rideKey.position.set(
 // one car per ride, built the first time that ride is taken
 const rides = {};
 function rideFor(R) {
-  const k = R.route + '|' + R.from;
+  const k = R.route + '|' + R.from + '|' + R.dest;
   if (!rides[k]) { const t = train({ route: R.route, dest: R.dest, sub: R.sub, cars: 1, stops: runList(R.list) }); t.userData.head.intensity = 0; t.visible = false; ride.add(t); rides[k] = { train: t, car: t.userData.cars[0] }; }
   for (const o of Object.values(rides)) o.train.visible = false;
   rides[k].train.visible = true; return rides[k];
@@ -259,8 +277,8 @@ function objective(d) {
 }
 // the game clock: every leg of the trip and every wrong turn costs minutes
 // the level and the Time pressure option set the start: a good trip's minutes plus some spare before 3:00
-const curLevel = () => LEVELS[levelN() - 1];
-const startMin = () => MISSION.dueMin - curLevel().budget - (SLACK[opt.time] ?? SLACK.normal);
+const curLevel = () => RULES[levelN() - 1];
+const startMin = () => MISSION.dueMin - LEVELS[levelN() - 1].budget - (SLACK[opt.time] ?? SLACK.normal);
 function addMin(n, penalty = false) {
   const a = G.min; G.min += n;
   if (penalty) { tip('clock', 'A wrong turn costs minutes. Late still counts, with fewer stars.', 'time', 'left'); $('time').classList.add('bump'); wait(1.6).then(() => $('time').classList.remove('bump')); }
@@ -547,7 +565,26 @@ async function paPlay(text) {
     paEnd = t0 + paBuf[text].duration / rate; return paEnd - ac.currentTime;   // seconds until this line has been said
   } catch { return 0; }
 }
-function speak(text) { if (!soundOn) return 0; if (PA_AUDIO[text] && ac) return paPlay(text); if (!('speechSynthesis' in window)) return; const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = opt.paRate; u.volume = opt.volume / 100; speechSynthesis.cancel(); speechSynthesis.speak(u); return 0; }
+// a line with no whole recording, said from recorded pieces with short gaps (pa-join.js)
+const paPieceBuf = {};
+const paPlanOf = text => { const p = paPlan(text); return p && p.every(([k]) => PA_PIECES[k]) ? p : null; };
+async function paPlayParts(plan) {
+  try {
+    await Promise.all(plan.map(async ([k]) => {
+      if (paPieceBuf[k]) return;
+      const bin = atob(PA_PIECES[k].split(',')[1]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      paPieceBuf[k] = await ac.decodeAudioData(u8.buffer);
+    }));
+    // queued after the current line, like paPlay; each piece starts when the last one and its gap are done
+    const rate = (opt.paRate || 0.95) / 0.95; let t = Math.max(ac.currentTime, paEnd);
+    for (const [k, gap] of plan) {
+      const src = ac.createBufferSource(); src.buffer = paPieceBuf[k]; src.playbackRate.value = rate; src.connect(paChain()); src.start(t);
+      t += (paPieceBuf[k].duration + gap) / rate;
+    }
+    paEnd = t; return paEnd - ac.currentTime;   // seconds until this line has been said
+  } catch { return 0; }
+}
+function speak(text) { if (!soundOn) return 0; if (PA_AUDIO[text] && ac) return paPlay(text); { const plan = ac && paPlanOf(text); if (plan) return paPlayParts(plan); } if (!('speechSynthesis' in window)) return; const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = opt.paRate; u.volume = opt.volume / 100; speechSynthesis.cancel(); speechSynthesis.speak(u); return 0; }
 
 // =================== transitions ===================
 function wipe(closing, cx, cy, sec = 0.6, label = '') {
@@ -597,7 +634,7 @@ const SHOT = {
   rideKids: { pos: [-0.55, 1.55, 0.0], look: [-4.5, 1.05, 0], fov: 50, explore: { minDist: 0.6, maxDist: 4, maxPolar: 1.75, box: box3([-7.5, 0.6, -1.0], [7.5, 2.4, 1.0]), cam: [[-7.5, 0.8, -1.0], [7.5, 2.6, 1.1]] } },
 };
 mapScene.userData.SHOT.wide.explore = mapScene.userData.SHOT.wide.explore;
-explore.hotspots.push(...HU.hot.map(h => ({ ...h, scene: heraldSc })));
+explore.hotspots.push(...HU.hot.map(h => ({ ...h, scene: heraldSc }))); heraldReady = true;
 
 const MS = mapScene.userData;
 // test aid (?record only): every frame, does the camera's move since the last frame pass through a floor or wall?
@@ -676,11 +713,10 @@ function hallScene(key) {
 // per idle moment, and compile their shaders, so the trip does not stall when it starts
 let warmFor = 0;
 function warm(n) {
-  if (RECORD || n === warmFor) return; warmFor = n; const P = PLANS[n]; if (!P) return;
-  const todo = [...new Set([P.start, ...P.legs.filter(l => l.startsWith('platform:')).map(l => l.split(':')[1])])].map(k => () => bundle(k).sc)
-    .concat(P.legs.filter(l => l.startsWith('hall:')).map(l => () => hallScene(l.split(':')[1])));
-  const next = () => { if (warmFor !== n || !todo.length || G.playing) return; const sc = todo.shift()(); try { renderer.compile(sc, camera); } catch {} setTimeout(next, 120); };
-  setTimeout(next, 400);
+  if (RECORD || n === warmFor || G.playing) return; warmFor = n; TRN = drawFor(n); if (!TRN) return;
+  const T = TRN; TRR = rngT(T.seed * 31 + 7); G.meet = T.meet; CUT = { lines: T.events.filter(e => e.kind === 'lineOut').map(e => e.line), routes: {} }; WAITS = {}; relearn();
+  const L0 = T.legs[0];
+  setTimeout(() => { if (TRN !== T || G.playing) return; const B = bundle(platformOf(L0.at, L0.line, bestDir(L0.at, L0.line), trapAt(L0.at, L0.line, L0.dir))); try { renderer.compile(B.sc, camera); } catch {} }, 400);
 }
 onOption((o, id) => { if (!id || id === 'level') warm(levelN()); });
 setTimeout(() => warm(levelN()), 1500);
@@ -688,7 +724,8 @@ const EXPRESS = ['Q', 'N', '2', '3', '4', '5'];
 const parkTrains = B => { for (const [k, t] of Object.entries(B.trains)) { t.position.x = k.startsWith('up') ? 120 : -120; t.visible = true; for (const s of [-1, 1]) doors(t, s, false, 0.01); } };
 const pathDown = (dz, z1) => [[-2.4, MZ, dz], [-10.6, 0, dz], [z1[0], 0, z1[1]]];
 
-async function run() {
+async function run() { return runTrip(); }
+async function runLegacy() {
   RID = newRun(); WALKING.n = 0;
   LV = levelN(); const P = PLANS[LV]; G.level = LV; EV = rollEvents(P);
   const keys = [...new Set([P.start, ...P.legs.filter(l => l.startsWith('platform:')).map(l => l.split(':')[1])])];
@@ -748,15 +785,28 @@ async function phaseMap(P) {
 }
 
 // ---------- 2. the street: which entrance? then down and through the turnstiles ----------
-async function phaseStreet(B) {
-  const E = entranceFor(B.key), R = (B.def.routes || ['N', 'Q', 'R', 'W']).join(' '), O = B.def.other;
-  underground(B.sc, B.ST, false); show(B.sc); setShot(SHOT.streetHigh); setStage('station'); trip(2);
+async function phaseStreet(B, E0, skip = false) {
+  const E = E0 || entranceFor(B.key), R = (B.def.routes || ['N', 'Q', 'R', 'W']).join(' '), O = B.def.other;
+  underground(B.sc, B.ST, false); show(B.sc); setStage('station'); trip(2);
+  if (skip) {   // came over from the other entrance: at this one's stairs
+    B.sc.add(kA, kB); kA.position.set(19.4, SY, 2.3); kB.position.set(20.2, SY, 1.4); kA.rotation.y = kB.rotation.y = -Math.PI / 2; setShot(SHOT.street);
+    await uncover(); if (!ok()) return;
+  } else {
+  setShot(SHOT.streetHigh);
   tip('map', 'M opens your pocket map. You can zoom in and draw on it.', 'mapb', 'below');
   await wipe(false, W() / 2, H() * 0.45, 0.7);
   await wait(0.6); await camTo(SHOT.streetWide, 2.6, ease, 1.5); if (!ok()) return;
   {
     const r = await ask(E.entrance); if (!ok()) return;
-    if (r.choice !== E.right) {
+    if (E.ok && r.choice === 'other' && E.ok.other && E.switchTo) {   // the other entrance is another line that also gets there
+      leg(true, `Took the ${O.label} ${O.routes.join(' ')} entrance`, r);
+      const X = L.e2x; walkPath(kA, [[X + 6.5, SY, 2.9]], 2.2); walkPath(kB, [[X + 7.5, SY, 2.0]], 2.2);
+      await wait(2.0); const back = await dip(); if (!ok()) return; cover = back; addMin(1);
+      const d2 = bestDir(O.st, O.line), B2 = bundle(platformOf(O.st, O.line, d2, trapAt(O.st, O.line, d2)));
+      parkTrains(B2); setClock(B2.U, B2.T.clock); B2.sc.add(kA, kB);
+      return phaseStreet(B2, null, true);
+    }
+    if (E.ok ? !E.ok[r.choice] : r.choice !== E.right) {
       leg(false, O.only ? `Walked to the ${O.only.toLowerCase()} entrance first` : `Walked to the ${O.routes.join(' ')} entrance first`, r, 3);
       const X = L.e2x;   // the other entrance
       walkPath(kA, [[X + 6.5, SY, 2.9]], 2.2); walkPath(kB, [[X + 7.5, SY, 2.0]], 2.2);
@@ -773,6 +823,7 @@ async function phaseStreet(B) {
       leg(true, `Found the ${R} entrance`, r); camTo(SHOT.street, 2.0);
       await Promise.all([walkPath(kA, [[9.0, SY, 2.5], [18.4, SY, 2.4]], 3.2), wait(0.3).then(() => walkPath(kB, [[9.0, SY, 3.2], [18.8, SY, 1.4]], 3.2))]); if (!ok()) return;
     }
+  }
   }
   // walk to the stairs and down: the camera follows them through the cut, into the mezzanine
   const stz = L.stStair.z;
@@ -800,10 +851,16 @@ async function phaseStreet(B) {
     await wait(0.6); turnstile(B.U, lane, k);
     await walkPath(k, [[1.6, MZ, lane]], 1.3);
   }
+  return B;
 }
 
 // ---------- 3. which stairs? downtown or uptown. from: gates | hall (a transfer, inside the gates) | platform (came back up) ----------
 async function phaseStairs(B, S, from) {
+  if (from === 'cross') {   // already on this platform: crossed over from the other side
+    underground(B.sc, B.ST, true); show(B.sc); setStage('station'); B.sc.add(kA, kB);
+    kA.position.set(-13.6, 0, -1.4); kB.position.set(-14.5, 0, -1.55); kA.rotation.y = kB.rotation.y = Math.PI; setShot(SHOT.platWide);
+    await uncover(); trip(4); return;
+  }
   if (from === 'hall') {
     underground(B.sc, B.ST, true); show(B.sc); setStage('station'); B.sc.add(kA, kB);
     kA.position.set(0.9, MZ, -2.0); kB.position.set(1.0, MZ, -3.0); kA.rotation.y = kB.rotation.y = -Math.PI / 2; setShot(SHOT.signsPOV);
@@ -817,7 +874,7 @@ async function phaseStairs(B, S, from) {
   }
   const r = await ask(S.stairs); if (!ok()) return;
   const down = () => [walkPath(kA, pathDown(0.42, [-13.6, -1.4]), 1.5, { face: Math.PI }), wait(0.45).then(() => walkPath(kB, pathDown(-0.42, [-14.5, -1.55]), 1.5, { face: Math.PI }))];
-  if (r.choice === 'uptown') {
+  if (r.choice === 'uptown' || r.choice === 'other') {
     leg(false, `Took the ${B.def.upName || 'Uptown & Queens'} stairs`, r, 4);
     const up = B.trains.upLc;
     gesture(kB, 'point', 1.2); await wait(0.5);
@@ -1167,6 +1224,458 @@ async function meetEmma() {
   await camTo(SHOT.hsEnd, 3.2, ease, 3); await wait(0.6); showResult();
 }
 
+// =================== a drawn trip ===================
+// The level is a rule; the trip (start, Emma's corner, surprises) is drawn from it. No step stores a right answer:
+// every choice is judged by asking route.js how soon the pair can still reach Emma from where it leads.
+let TR = null, TRN = null, CUT = { lines: [], routes: {} }, WAITS = {}, NET = null, TRR = Math.random;
+const TOL = 4;
+const meetOf = () => MEET[G.meet];
+function relearn() { const E = graph(CUT, WAITS); NET = { E, T: toEmma(E, meetOf().at) }; }
+const best = n => NET.T.at(n);
+const platN = (s, line, dir) => `plat:${s}:${line}:${dir}`;
+const bestDir = (s, line) => (best(platN(s, line, 'down')) <= best(platN(s, line, 'up')) ? 'down' : 'up');
+const evOf = (kind, f = () => true) => (TR.events || []).find(e => e.kind === kind && !e.done && f(e));
+const fired = (e, title) => { e.done = true; G.events.push({ kind: e.kind, title }); };
+// minutes of a choice against the best choice: ok when no more than TOL worse
+const argmin = o => Object.entries(o).sort((a, b) => a[1] - b[1])[0][0];   // the best choice: tests and the demo use it
+const verdict = (opts) => { const b = Math.min(...Object.values(opts)); return Object.fromEntries(Object.entries(opts).map(([k, m]) => [k, Number.isFinite(m) && m <= b + TOL])); };
+function drawFor(n) {
+  const code = Q.get('trip'); let t = null;
+  if (code && +code[0] === n) t = drawTrip(n, code);
+  for (let i = 0; !t && i < 10; i++) t = drawTrip(n);
+  return t;
+}
+const tripCode = () => (TR ? TR.code : '');
+// the platform where a line's trains are boarded, dressed for this trip
+const platformOf = (s, line, dir, trap) => platformDef(s, line, dir, TRR, trap);
+const trapAt = (s, line, dir) => { const t = (TR.traps || []).find(x => x.kind === 'wrongTrain' && x.at === s); return t ? { dir, routes: t.routes } : null; };
+
+async function runTrip() {
+  RID = newRun(); WALKING.n = 0;
+  LV = levelN(); G.level = LV;
+  TR = TRN && TRN.level === LV && !Q.get('trip') ? TRN : drawFor(LV); TRN = null; warmFor = 0;
+  if (!TR) { showToast('Could not plan a trip. Try another level.'); return; }
+  TRR = rngT(TR.seed * 31 + 7); TR.events.forEach(e => (e.done = false));
+  G.meet = TR.meet; CUT = { lines: [], routes: {} }; WAITS = {};
+  for (const e of TR.events) if (e.kind === 'lineOut') CUT.lines.push(e.line);   // known from the start: Emma warns them
+  relearn();
+  const L0 = TR.legs[0], S0 = L0.at, def0 = platformOf(S0, L0.line, bestDir(S0, L0.line), trapAt(S0, L0.line, L0.dir));
+  keepOnly([def0.key]);
+  const B0 = bundle(def0);
+  parkTrains(B0); setClock(B0.U, B0.T.clock); underground(B0.sc, B0.ST, false);
+  stroll(B0.U.extras[11], [-12.5, MZ, -5.2], [1.2, MZ, -5.6], 1.0, RID, 1.5); stroll(B0.U.extras[14], [-24, SY, 3.6], [4, SY, 3.9], 1.1, RID, 2); stroll(B0.U.extras[4], [18.5, 0, -1.3], [9.5, 0, 1.2], 0.9, RID, 4);
+  setExplore(false); toggleMap(false);
+  ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'strip', 'cue', 'watch', 'doors', 'title', 'setup', 'result', 'report'].forEach(k => vis(k, false));
+  $('wipe').style.opacity = 0; $('dip').style.opacity = 0; $('dwl').style.display = $('dwr').style.display = 'none'; cover = null;
+  const slack = TR.slack + ((SLACK[opt.time] ?? SLACK.normal) - SLACK.normal);
+  Object.assign(G, { min: MISSION.dueMin - Math.ceil(TR.best) - slack, legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: L0.route, decision: null, playing: true, t0: clock.t, lastPA: '' }); guideClose(); stripHide();
+  INK.strokes.length = 0; INK.redraw(); INK.zoomReset(); phonePin = false; showPhone(false); resetTalk(); $('msgs').innerHTML = ''; $('time').textContent = fmt(G.min); $('phonet').textContent = fmt(G.min).replace(/ [AP]M/, ''); idleCaption(); setKbWho('A');
+  $('na').textContent = nm('A'); $('nb').textContent = nm('B'); $('meetAt').textContent = meetOf().corner;
+  B0.sc.add(kA, kB);
+  kA.position.set(0.6, SY, 1.6); kB.position.set(1.4, SY, 0.4); kA.rotation.y = kB.rotation.y = -Math.PI / 2;
+  rideState.speed = 0; herald.position.x = 140; hsLight.intensity = 0;
+  for (const o of Object.values(rides)) for (const s of [-1, 1]) doors(o.train, s, false, 0.01);
+  MS.setStart(S0);
+
+  await phaseMapT(S0); if (!ok()) return;
+  let B = await phaseStreet(B0, entryOf(B0)); if (!ok()) return;
+  let at = await phasePlatformT(B, 'gates'); if (!ok()) return;
+  // after each ride: a hall, the platform between, or the way out. Until they are with Emma
+  for (let guard = 0; guard < 12 && at && !at.done; guard++) { at = await afterOff(at); if (!ok()) return; }
+  window.__done = true;
+}
+
+// ---------- 1. the paper map ----------
+async function phaseMapT(S0) {
+  const M = meetOf(), md = mapD(S0, G.meet); md.best = md.options.filter(o => o.ok).sort((a, b) => a.walk - b.walk)[0]?.id;
+  const out = TR.events.find(e => e.kind === 'lineOut');
+  const intro = [`Hi! I'm at ${M.addr}.`, `It's the corner of ${M.corner}.${out ? ` Heads up: ${LINES[out.line].shuttle ? 'the shuttle is' : `the ${LINES[out.line].routes.join(' ')} is`} not running today.` : ''} See you at 3:00!`];
+  if (out) fired(out, `No ${LINES[out.line].shuttle ? 'shuttle' : LINES[out.line].routes.join(' ') + ' trains'} today`);
+  show(mapScene); setShot(MS.SHOT.wide); setStage('map'); trip(1); vis('top', true);
+  MS.setFold(1, 1.6); await wait(0.35); if (!ok()) return;
+  [...MS.pawns, MS.ring].forEach(o => (o.visible = false));
+  await tween(1.7, k => MS.setFold(1 - k, 1.6 * (1 - k) * (1 - k)), easeOut); MS.setFold(0, 0);
+  [...MS.pawns, MS.ring].forEach(o => (o.visible = true)); await tween(0.4, k => { MS.pawns.forEach(p => p.scale.setScalar(1.9 * k)); MS.ring.scale.setScalar(k); }, k => 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2));
+  phonePin = true; await emmaSays(...intro); if (!ok()) return;
+  for (;;) {
+    const r = await ask(md); if (!ok()) return;
+    const o = md.options.find(x => x.id === r.choice) || md.options[0];
+    if (o.ok) { leg(true, `Picked ${o.label} on the map`, r); G.goal = o.id; break; }
+    leg(false, `First idea: ${o.label}`, r, 1);
+    await emmaSays(emmaFar(o.id, G.meet)); addMin(1, true); if (!ok()) return;
+  }
+  phonePin = false; phoneHide = clock.t + 3;
+  vis('dock', false);
+  await camTo(MS.SHOT.start, 1.3); await wait(0.3); await camTo(MS.SHOT.dive, 0.9, easeIn);
+  const [cx, cy] = screenOf(MS.tW.clone()); await wipe(true, cx, cy, 0.55, STATIONS[S0].name);
+}
+
+// ---------- 2. which entrance: judged; the other one may be fine too (another line that also gets there) ----------
+function entryOf(B) {
+  const s = B.def, O = s.other;
+  const main = best(platN(s.st, s.line, s.main)) + 0;
+  const oth = O.st ? (O.dir ? best(platN(O.st, O.line, O.dir)) : Math.min(best(platN(O.st, O.line, 'down')), best(platN(O.st, O.line, 'up')))) + (O.st === s.st || STATIONS[O.st].cx === STATIONS[s.st].cx ? 1 : walkMin([STATIONS[O.st].x, STATIONS[O.st].y], [STATIONS[s.st].x, STATIONS[s.st].y])) : Infinity;
+  const sw = O.st && !O.only ? O : null, e = entranceD(B); e.best = sw && oth < main ? 'other' : 'main'; entranceBackD(B).best = 'back';
+  return { entrance: e, back: D['entranceBack_' + s.key], ok: verdict({ main, other: sw ? oth : Infinity }), switchTo: sw };
+}
+
+// ---------- 3/4. stairs, the platform, which train. Then the ride ----------
+async function phasePlatformT(B, from) {
+  const s = B.def, T = B.T, S = { stairs: stairsD(B), wrong: wrongPlatformD(B) }; S.stairs.best = 'main'; S.wrong.best = 'back'; D.pay.best = 'tap';
+  setClock(B.U, T.clock);
+  const dly = evOf('delay', e => e.at === s.st && e.line === s.line && e.dir === s.main);
+  let stFrom = from, track = null, r;
+  for (;;) {
+    await phaseStairs(B, S, stFrom); if (!ok()) return;
+    for (;;) {
+      const waitOf = q => (T.clock.find(c => c.r === T[q].route) || { m: WAIT }).m;
+      const td = trainD(B); td.best = T.ex.route === T.lc.route ? 'lc' : argmin({ ex: T.ex.pass ? Infinity : best(`train:${s.st}:${T.ex.route}:${s.main}`) + waitOf('ex'), lc: best(`train:${s.st}:${T.lc.route}:${s.main}`) + waitOf('lc') });
+      r = await ask(td); if (!ok()) return;
+      if (r.choice === 'back') break;
+      track = r.choice === 'ex' ? 'ex' : 'lc';
+      if (track === 'ex' && T.ex.pass) {   // an express that does not stop here roars through
+        leg(false, `Waited for the ${T.ex.route} express. It does not stop at ${s.name}`, r, 2);
+        await camTo(SHOT.platPOV, 1.4); const t = B.trains.ex; rumble(4); t.position.x = -140;
+        await tween(3.2, k => (t.position.x = -140 + 290 * k), k => k); t.position.x = -120;
+        showToast(`The <b>${T.ex.route}</b> went straight through. It does not stop at ${esc(s.name)}.`); addMin(2, true); await wait(2.0); if (!ok()) return;
+        await camTo(SHOT.platWide, 1.2); track = null; continue;
+      }
+      break;
+    }
+    if (r.choice === 'back') { leg(true, 'Went back upstairs to read the signs again', r, 1); addMin(1); stFrom = 'platform'; continue; }
+    // the train they want is delayed: wait for it, or take another that also gets there
+    const other = track === 'ex' ? 'lc' : 'ex';
+    if (dly && T[track].route === dly.route && T[other].route !== T[track].route && dly.alt.includes(T[other].route) && !T[other].pass) {
+      leg(true, `Chose the ${T[track].route}`, r);
+      chime(); WAITS[`${platN(s.st, s.line, s.main)}|${dly.route}`] = 12; relearn();
+      T.clock = [{ r: T[other].route, d: T[other].dest, m: 4 }, { r: T[track].route, d: T[track].dest, m: 12, late: true }]; setClock(B.U, T.clock);
+      fired(dly, `The ${dly.route} was delayed`);
+      await announce(SAY.delayed(s.main, dly.route), 6); if (!ok()) return;
+      const qd = trainD(B, dly.route); qd.best = other; const q = await ask(qd); if (!ok()) return;
+      if (q.choice === other) { leg(true, `${dly.route} delayed: switched to the ${T[other].route}`, q); track = other; }
+      else { leg(false, `${dly.route} delayed: waited 12 minutes for it`, q, 10); const b = await dip('12 minutes later'); addMin(10, true); T.clock = [{ r: T[track].route, d: T[track].dest, m: 2 }]; setClock(B.U, T.clock); await b(); }
+    } else {
+      const v = verdict({ ex: T.ex.pass ? Infinity : best(`train:${s.st}:${T.ex.route}:${s.main}`), lc: best(`train:${s.st}:${T.lc.route}:${s.main}`) });
+      leg(v[track], LINES[s.line].shuttle ? 'Chose the shuttle' : `Chose the ${T[track].route} ${T[track].sub.toLowerCase()}`, r);
+    }
+    break;
+  }
+  const tr = T[track], t = B.trains[track], side = track === 'ex' ? 1 : -1;
+  G.route = tr.route; vis('dock', false);
+  const due = (T.clock.find(c => c.r === tr.route) || { m: 3 }).m;
+  t.userData.route = tr.route;
+  if (track === 'ex') {
+    tween(8, k => B.U.drawClock(k * 60), k => k);
+    await camTo(SHOT.platPOV, 1.8); rumble(6.5);
+    const stopX = -13.6 - t.userData.cars[2].position.x - (-2.0);
+    await wait(1.5); await arrive(t, stopX, 6.5); if (!ok()) return;
+    addMin(Math.min(2, due)); await wait(0.4); chime(); await doors(t, 1, true, 1.4);
+    const dX = doorX(t, 2, 1); camTo(SHOT.board, 1.8);
+    await Promise.all([walkPath(kA, [[dX + 0.2, 0, -2.0], [dX + 0.2, 0, -3.6]], 1.4), wait(0.35).then(() => walkPath(kB, [[dX - 0.3, 0, -2.0], [dX - 0.3, 0, -3.5]], 1.4))]);
+  } else {
+    const b = await dip(`${due} minutes later`); addMin(due); setClock(B.U, [{ r: tr.route, d: tr.dest, m: 0 }]);
+    kA.position.set(-13.6, 0, 0.9); kB.position.set(-14.5, 0, 0.8); kA.rotation.y = kB.rotation.y = 0; setShot(SHOT.platLocal);
+    const stopX = -13.6 - t.userData.cars[2].position.x - (-2.0);
+    rumble(6.5); const arr = arrive(t, stopX, 6.5); await wait(1.6); await b(); await arr; if (!ok()) return;
+    await wait(0.4); chime(); await doors(t, -1, true, 1.4);
+    const dX = doorX(t, 2, 1);
+    await Promise.all([walkPath(kA, [[dX + 0.2, 0, 2.0], [dX + 0.2, 0, 3.6]], 1.4), wait(0.35).then(() => walkPath(kB, [[dX - 0.3, 0, 2.0], [dX - 0.3, 0, 3.5]], 1.4))]);
+  }
+  // held in the station, and another train that also gets there pulls in across the platform
+  const hold = evOf('hold', e => e.line === s.line && e.dir === s.main && e.route === tr.route);
+  const ot = track === 'ex' ? 'lc' : 'ex';
+  if (hold && hold.alt.includes(T[ot].route) && !T[ot].pass) {
+    fired(hold, 'The train was held');
+    await announce(SAY.HOLD, 6); if (!ok()) return;
+    const o = B.trains[ot], oside = -side;
+    camTo(SHOT.platWide, 1.6); rumble(6); const ox = -13.6 - o.userData.cars[2].position.x + 2.0; await arrive(o, ox, 6); if (!ok()) return; chime(); await doors(o, oside, true, 1.4);
+    const h = await ask({ ...HOLD, best: 'switch', id: 'hold_' + s.key, situation: `The players are on ${aTrain(tr.route, tr.dest, tr.sub, s.line)} at ${s.name} with the doors open. An announcement says the train is being held in the station. Across the platform ${aTrain(T[ot].route, T[ot].dest, T[ot].sub, s.line)} has arrived. They can stay and wait, or change to the train across the platform.` }); if (!ok()) return;
+    if (h.choice === 'switch') {
+      leg(true, `Train held: changed to the ${T[ot].route} across the platform`, h);
+      const dX = doorX(o, 2, 1), z0 = side > 0 ? -1.2 : 1.2, z1 = oside > 0 ? -3.6 : 3.6;
+      await Promise.all([walkPath(kA, [[kA.position.x, 0, z0], [dX + 0.2, 0, -z0 * 0.2], [dX + 0.2, 0, z1]], 1.6), wait(0.3).then(() => walkPath(kB, [[kB.position.x, 0, z0], [dX - 0.3, 0, -z0 * 0.2], [dX - 0.3, 0, z1 * 0.97]], 1.6))]);
+      if (!ok()) return; doors(t, side, false, 1.2); track = ot; G.route = T[ot].route; addMin(1);
+    } else {
+      leg(false, 'Train held: stayed on and waited', h, 6); doors(o, oside, false, 1.2).then(() => depart(o, 120, 6));
+      const b = await dip('6 minutes later'); addMin(6, true); await b(); if (!ok()) return;
+    }
+  }
+  announce(SAY.CLOSING, 2.2);
+  await wait(1.0); chime();
+  await doorWipe(true, 0.7); cover = 'doors'; if (!ok()) return;
+  return phaseRideT({ line: s.line, route: T[track].route, dir: s.main, from: s.st, sub: T[track].sub, dest: T[track].dest });
+}
+
+// ---------- 5. the ride: every stop is a choice, judged when the train gets there ----------
+const hex = n => '#' + n.toString(16).padStart(6, '0');
+function stopOf(k, line, route, last) {
+  const S = STATIONS[k];
+  return { key: k, name: S.name, say: S.say, arrive: SAY.arrive(k, route, last), plate: S.name.toUpperCase(), wall: S.all ? '#efe9dc' : '#e9e3d3', band: hex(LINES[line].band), ink: '#f6eed6', crowd: S.all, off: S.off };
+}
+async function phaseRideT(R0) {
+  const { line, route, dir } = R0;
+  const cutEv = evOf('cut', e => e.route === route && e.dir === dir);
+  const realCut = cutEv ? { ...CUT, routes: { ...CUT.routes, [route]: { at: cutEv.at, dir } } } : CUT;   // this train ends there
+  const seq = runOf(line, route, dir, realCut), i0 = seq.indexOf(R0.from);
+  let stops = seq.slice(i0 + 1); const firstOff = stops.findIndex(k => STATIONS[k].off);
+  if (firstOff >= 0) stops = stops.slice(0, firstOff + 1);   // past the edge of the map: one stop, then off
+  if (!stops.length) return { at: R0.from, line, dir, route };
+  const endsHere = k => k === seq[seq.length - 1];   // the end of the line, or where this train ends early
+  const R = { route, dest: R0.dest, sub: R0.sub, line, dir, from: STATIONS[R0.from].name, corner: meetOf().corner,
+    fromKey: R0.from, list: [STATIONS[R0.from].name, ...stops.map(k => STATIONS[k].name)], stops: stops.map(k => stopOf(k, line, route, endsHere(k))) };
+  const RD = rideFor(R); rideCar = RD.car; rideCar.add(...rideKids);
+  rideState.speed = 0; herald.position.x = 140; hsLight.intensity = 0;
+  show(ride); setShot(SHOT.rideIn); setStage('station'); trip(5); stripShow(R);
+  tween(4, k => (rideState.speed = 16 * k), easeIn); rumble(9);
+  await uncover();
+  await announce(SAY.intro(route, line, dir, stops[0]), 5.5); if (!ok()) return;
+  await camTo(SHOT.rideKids, 2.0);
+  let prev = R0.from, stayedPast = false;
+  for (let i = 0; i < stops.length; i++) {
+    const k = stops[i], S = R.stops[i], last = i === stops.length - 1, end = endsHere(k) || last;
+    const trainN = `train:${k}:${route}:${dir}`, offM = best(platN(k, line, dir)) + 0.5, stayM = end ? Infinity : best(`train:${stops[i + 1]}:${route}:${dir}`) + rideMin(k, stops[i + 1]);
+    const v = verdict({ off: offM, stay: stayM });
+    let got = null, closeDoors; const doorsShut = new Promise(res => (closeDoors = res));
+    const d = getOffT(R, k, i); d.best = offM <= stayM ? 'off' : 'stay';
+    const dec = end ? null : ask(d, { until: doorsShut }).then(x => (got = x));
+    await Promise.race([dec || wait(4), wait(talk.mode === 'demo' ? 12 : 10)]); if (!ok()) return;
+    announce(S.arrive, end ? 5.2 : 3.6);
+    camTo(SHOT.rideIn, 1.6);
+    windowStation(S); hsLight.intensity = 0; herald.position.x = 70; strip.to = i + 1; strip.rate = 0.55;
+    await tween(5.5, k2 => { rideState.speed = 16 * (1 - k2); herald.position.x = 70 * (1 - k2) * (1 - k2); hsLight.intensity = 12 * smooth(Math.min(1, k2 * 2)); }, k2 => k2);
+    if (!ok()) return;
+    addMin(rideMin(prev, k)); prev = k;
+    await wait(0.4); chime(); await doors(RD.train, -1, true, 1.4);
+    if (end) {   // the end of the line, a train that ends early, or the edge of the map: everybody off
+      if (cutEv && k === cutEv.at) { fired(cutEv, `The ${route} ended early at ${S.name}`); Object.assign(WAITS, cutEv.waits); relearn(); leg(true, `Last stop for this train: off at ${S.name}`, null); }
+      else if (S.off) { leg(false, `Rode past the map, to ${S.name}`, null); showToast(`<b>${esc(S.name)}</b> · this is off your map. Get off and find the way back.`); }
+      else leg(v.off, `Got off at ${S.name}`, null);
+      await wait(2.2); vis('dock', false); await doorWipe(true, 0.6); cover = 'doors'; stripHide();
+      return { at: k, line, dir, route, cut: !!(cutEv && cutEv.done) };
+    }
+    d.btn[0].label = 'Get off here'; if (!got && !GD.prop) talk.ui.status(null);
+    if (!got) {
+      vis('doors', true);
+      for (let n = 7; n > 0 && !got; n--) { $('doorsn').textContent = n; if (n <= 3) beep(880); await wait(1); }
+      vis('doors', false); closeDoors(); await dec;
+    } else closeDoors();
+    if (!ok()) return;
+    if (got.choice === 'off' && got.agreed) {
+      leg(v.off, v.off ? `Got off at ${S.name}` : `Got off at ${S.name}: not the best stop`, got);
+      vis('dock', false); await wait(0.3); await doorWipe(true, 0.6); cover = 'doors'; stripHide(); if (!ok()) return;
+      return { at: k, line, dir, route };
+    }
+    if (!v.stay && !stayedPast) { stayedPast = true; leg(false, `Stayed on past ${S.name}`, got); }
+    announce(SAY.CLOSING, 2.2); chime(); await doors(RD.train, -1, false, 1.2);
+    camTo(SHOT.rideKids, 1.6); strip.to = i + 1.8; strip.rate = 0.25; rumble(8);
+    await tween(3, k2 => { rideState.speed = 16 * k2; herald.position.x = -60 * k2 * k2; }, k2 => k2); herald.position.x = 140;
+    await announce(SAY.next(stops[i + 1]), 3.4); if (!ok()) return;
+  }
+}
+
+// ---------- off the train: a transfer hall, the platform between, or out to the street ----------
+async function afterOff(a) {
+  const { at, line, dir } = a, S = STATIONS[at];
+  const others = complexOf(at).some(k => linesAt(k).some(l => !(k === at && l.line === line)));
+  const here = best(platN(at, line, dir)), exitM = best(`street:${at}`) + 1;
+  if (others && !S.off) return phaseHallT(at, line, dir, a.cut ? a.route : null);
+  if (exitM <= here + TOL && !S.off) return phaseArrive(at, a);
+  return phaseBetweenT(a);
+}
+const hallBuilt = {};
+function hallSceneOf(H) {
+  if (!hallBuilt[H.key]) { const sc = buildHall(H); explore.hotspots.push(...sc.userData.U.hot.map(h => ({ ...h, scene: sc }))); hallBuilt[H.key] = sc; }
+  return hallBuilt[H.key];
+}
+async function phaseHallT(at, line, dir, waitRoute) {
+  const H = hallDef(at, line, waitRoute), wKey = waitRoute && `${platN(at, line, dir)}|${waitRoute}`;
+  const out = H.ways.find(w => w.line && CUT.lines.includes(w.line));
+  if (out) Object.assign(H, { noticeAt: out.id, noticeText: { lines: ['No', LINES[out.line].shuttle ? 'S Shuttle' : `${LINES[out.line].routes.join(' ')} trains`, 'today'], sub: ['Service change', 'Use another line'], label: `no ${LINES[out.line].shuttle ? 'shuttle' : out.routes.join(' ') + ' trains'} today` } });
+  const sc = hallSceneOf(H), U = sc.userData.U, SH = sc.userData.SHOT;
+  if (U.notice) U.notice.visible = !!out;
+  const costOf = w => w.wait ? best(`train:${at}:${waitRoute}:${dir}`) + (WAITS[wKey] ?? 5) : w.exit ? best(`street:${at}`) + 1 : (CUT.lines.includes(w.line) ? Infinity : Math.min(best(platN(w.st, w.line, 'down')), best(platN(w.st, w.line, 'up'))) + xferMin(at, w.st));
+  const hc = Object.fromEntries(H.ways.map(w => [w.id, costOf(w)])), v = verdict(hc);
+  const d = hallD(H, out ? `A yellow notice by the ${out.routes.join(' ')} way says there is no service today.` : ''); d.best = argmin(hc);
+  sc.add(kA, kB); kA.position.set(0.3, 0, 5.8); kB.position.set(1.2, 0, 6.1); kA.rotation.y = kB.rotation.y = Math.PI;
+  const ex = U.extras; stroll(ex[0], [-6, 0, 3.5], [5.5, 0, -5.4], 1.2, RID, 1.0); stroll(ex[1], [6, 0, 4.2], [-5.5, 0, -2.6], 1.1, RID, 2.2); stroll(ex[2], [-1, 0, 6.8], [-4.6, 0, -6.2], 1.3, RID, 0.8);
+  show(sc); setStage('station'); setShot(SH.hallWalk); trip(4);
+  await uncover(); if (!ok()) return;
+  await Promise.all([walkPath(kA, [[-0.3, 0, 2.2]], 1.5, { face: Math.PI }), walkPath(kB, [[0.7, 0, 2.5]], 1.5, { face: Math.PI })]); if (!ok()) return;
+  await camTo(SH.hallIn, 1.6);
+  for (;;) {
+    const r = await ask(d); if (!ok()) return;
+    const w = H.ways.find(x => x.id === r.choice) || H.ways[0], P = U.ways[w.id], name = `${w.routes ? w.routes.join(' ') + ' ' : ''}${w.text}`;
+    const closed = w.line && CUT.lines.includes(w.line);
+    gesture(kB, 'point', 1.0); await wait(0.4);
+    const deep = P.stairs ? [P.deep[0], 2.6, P.deep[1]] : [P.deep[0], 0, P.deep[1]];
+    const wA = walkPath(kA, [[P.mouth[0] - 0.3, 0, P.mouth[1] + 0.3], deep], 1.6), wB = wait(0.35).then(() => walkPath(kB, [[P.mouth[0] + 0.3, 0, P.mouth[1] + 0.6], deep], 1.6));
+    if (closed) {
+      leg(false, `Went to the ${name}: not running today`, r, 2); await wait(2.4); if (!ok()) return;
+      const b = await dip('No service today. Read the notice.', 2.6); if (!ok()) return;
+      addMin(2, true); await Promise.all([wA, wB]);
+      kA.position.set(-0.3, 0, 2.2); kB.position.set(0.7, 0, 2.5); kA.rotation.y = kB.rotation.y = Math.PI; setShot(SH.hallIn);
+      await b(); if (!ok()) return; continue;
+    }
+    leg(v[w.id], w.exit ? `Went up to the street at ${H.name}` : `Followed the ${name} signs`, r);
+    await wait(2.4); if (!ok()) return;
+    const b = await dip('', 0.3); cover = b; if (!ok()) return;
+    if (w.exit) { addMin(1); return phaseArrive(at, { at, line, dir }); }
+    if (w.wait) {   // back down to the same platform for the next train of this route
+      const m = WAITS[wKey] ?? 5; delete WAITS[wKey]; relearn(); addMin(m, true); showToast(`<b>${m} minutes later</b> · the next ${waitRoute} is here.`);
+      const B0 = bundle(platformOf(at, line, dir, null)), tr = [B0.T.ex, B0.T.lc].find(x => x.route === waitRoute) || B0.T.lc;
+      return phaseRideT({ line, route: waitRoute, dir, from: at, sub: tr.sub, dest: tr.dest });
+    }
+    addMin(xferMin(at, w.st));
+    const d2 = bestDir(w.st, w.line);
+    const B = bundle(platformOf(w.st, w.line, d2, trapAt(w.st, w.line, d2)));
+    parkTrains(B); setClock(B.U, B.T.clock);
+    return phasePlatformT(B, 'hall');
+  }
+}
+// off at a stop that is not where they wanted: wait for the next train, ride back, or walk
+async function phaseBetweenT(a) {
+  const { at, line, dir, route } = a, S = STATIONS[at];
+  const walk = S.off ? 99 : exitWalk(at, meetOf().at).m, back = dir === 'down' ? 'up' : 'down';
+  const wMin = WAITS[`${platN(at, line, dir)}|${route}`] ?? 5;
+  const bc = { wait: best(`train:${at}:${route}:${dir}`) + wMin, back: best(platN(at, line, back)) + 2, walk: S.off ? Infinity : best(`street:${at}`) + 1 }, v = verdict(bc);
+  const B = bundle(platformOf(at, line, dir, null)); parkTrains(B);
+  underground(B.sc, B.ST, true); show(B.sc); setStage('station'); B.sc.add(kA, kB);
+  const lc = !LINES[line].route[route]?.ex, z = lc ? 1.5 : -1.5;
+  kA.position.set(-13.2, 0, z); kB.position.set(-14.1, 0, z * 1.08); kA.rotation.y = kB.rotation.y = lc ? Math.PI : 0;
+  setShot(lc ? SHOT.platLocal : SHOT.platPOV); setClock(B.U, [{ r: route, d: B.T.lc.dest, m: wMin }]); trip(5);
+  await uncover(); if (!ok()) return;
+  const backTo = runOf(line, B.T.upLc.route, back).find(k => !STATIONS[k].off && k !== at);
+  const bd = betweenD(at, line, walk, backTo, wMin); bd.best = argmin(bc); const r = await ask(bd); if (!ok()) return;
+  const ch = r.choice in v ? r.choice : 'wait';
+  leg(v[ch], ch === 'walk' ? `Walked to Emma from ${S.name}` : ch === 'back' ? `Crossed over at ${S.name} to ride back` : `Waited at ${S.name} for the next train`, r);
+  if (ch === 'walk') {
+    walkPath(kA, pathDown(0.42, [-13.6, -1.4]).reverse().slice(1), 1.8); walkPath(kB, pathDown(-0.42, [-14.5, -1.55]).reverse().slice(1), 1.8); await wait(2.0);
+    const m = Math.round(walk); const b = await dip(`${m} minutes on foot`, 1.6); addMin(m, true); cover = b;
+    return phaseArrive(at, { ...a, walked: true });
+  }
+  if (ch === 'back') {
+    const b = await dip('Over to the other platform', 1.0); addMin(2, true); cover = b;
+    const B2 = bundle(platformOf(at, line, back, null)); parkTrains(B2); setClock(B2.U, B2.T.clock);
+    return phasePlatformT(B2, 'cross');
+  }
+  const b = await dip(`${wMin} minutes later`); addMin(wMin, true); cover = b; if (!ok()) return;
+  delete WAITS[`${platN(at, line, dir)}|${route}`]; relearn();
+  const T = B.T, tr = [T.ex, T.lc].find(x => x.route === route) || T.lc;
+  return phaseRideT({ line, route, dir, from: at, sub: tr.sub, dest: tr.dest });
+}
+
+// ---------- 6. the last station: pick the exit, up to the street. Then Emma ----------
+const EXIT_X = [-12.2, -21.5, -5.4];
+let arrivalAt = null;
+function arrivalFor(st, line) {
+  const S = STATIONS[st], k = `${st}|${line}`;
+  if (arrivalAt === k) return;
+  if (heraldSc) explore.hotspots = explore.hotspots.filter(h => h.scene !== heraldSc);
+  const corner = (S.ex[0][0] || '').replace(/^[WE] /, '').split(' & ');
+  heraldReady = false;
+  buildArrival({ band: LINES[line].band, name: S.name, mosaic: S.name.replace(/–.*$/, '').toUpperCase(), seed: 40 + st.length, routes: linesAt(st).find(l => l.line === line)?.routes,
+    expressNext: '', localStops: '', other: { label: S.name, routes: linesAt(st).find(l => l.line === line)?.routes || [], only: 'Other direction' }, streets: corner.length > 1 ? corner : [S.name, ''],
+    exits: S.ex.slice(0, 3).map(([t], i) => ({ x: EXIT_X[i], text: t, sub: i === 1 ? 'Other end of the platform' : 'This end of the platform', arrow: i === 1 ? 'left' : 'up' })) });
+  heraldSc.add(hTrain, hrTrain, hA, hB, emma);
+  heraldSc.userData.people = [hA, hB, emma, ...HU.extras];
+  explore.hotspots.push(...HU.hot.map(h => ({ ...h, scene: heraldSc }))); heraldReady = true;
+  capShadows(heraldSc); arrivalAt = k;
+}
+function arrivalTrain(route, line, dir) {
+  const R = LINES[line].route[route], ex = !!R.ex && LINES[line].routes.some(q => !LINES[line].route[q].ex);
+  const t = ex ? hTrain : hrTrain; const old = t;
+  const nt = train({ route, dest: R.to[dir === 'down' ? 0 : 1], sub: ex ? 'Express' : 'Local', cars: 5 });
+  nt.position.set(-13.6 + 2.0, 0, ex ? L.trk.dtExpress : L.trk.dtLocal); lean(nt, ex); clipTrain(nt);
+  old.parent?.remove(old); heraldSc.add(nt);
+  if (ex) hTrain = nt; else hrTrain = nt;
+  return { t: nt, ex };
+}
+async function phaseArrive(at, a) {
+  const S = STATIONS[at];
+  arrivalFor(at, a.line);
+  // Emma moved: she says so before they choose an exit, and the judge now measures to her new corner
+  const mv = evOf('emmaMoves');
+  if (mv) { fired(mv, `Emma moved to ${MEET[mv.to].corner}`); G.meet = mv.to; relearn(); $('meetAt').textContent = meetOf().corner; }
+  const M = meetOf();
+  const walks = S.ex.slice(0, 3).map(([t, p]) => walkMin(p, M.at));
+  const cl = evOf('exitClosed', e => e.at === at);
+  const closedI = cl ? walks.indexOf(Math.min(...walks)) : -1;
+  if (cl) fired(cl, `The ${S.ex[closedI][0]} exit was closed`);
+  const okW = Math.min(...walks.filter((w, i) => i !== closedI)), v = walks.map((w, i) => i !== closedI && w <= okW + 2);
+  closedTag.parent?.remove(closedTag); closedTag.visible = barrier.visible = closedI >= 0;
+  if (closedI >= 0) { HU.exitSigns[closedI].add(closedTag); barrier.position.x = EXIT_X[closedI] + 2.0; }
+  const LN = LINES[a.line], rs = (linesAt(at).find(l => l.line === a.line) || { routes: LN.routes }).routes;
+  setClock(HU, rs.slice(0, 3).map((q, i) => ({ r: q, d: LN.route[q].to[a.dir === 'up' ? 1 : 0], m: 2 + i * 3 })));   // this line's trains on the clock
+  const meetSet = on => { lostSet.visible = on; HU.pole.visible = !on; };
+  emma.position.set(21.4, SY, 2.4); emma.rotation.y = -Math.PI / 2; emma.visible = true; meetSet(false);
+  hTrain.visible = hrTrain.visible = false;
+  if (a.walked) {   // they walked from a stop on the way: straight to Emma's corner
+    show(heraldSc); setStage('station'); trip(6);
+    hA.position.set(13.0, SY, 1.4); hB.position.set(12.2, SY, 0.6); setShot(SHOT.hsStreet);
+    const w1 = walkPath(hA, [[19.4, SY, 1.9]], 1.6, { face: Math.PI / 2 }), w2 = walkPath(hB, [[19.2, SY, 0.9]], 1.6, { face: Math.PI / 2 });
+    await uncover(); await Promise.all([w1, w2]); if (!ok()) return;
+    await meetEmma(); return { done: true };
+  }
+  const fromTrain = !!a.route && cover === 'doors';
+  let onEx = false, onLc = false;
+  if (fromTrain) { const { t, ex } = arrivalTrain(a.route, a.line, a.dir); t.visible = true; onEx = ex; onLc = !ex; doors(t, ex ? 1 : -1, true, 0.01); }
+  show(heraldSc); setStage('station'); setShot(onLc ? SHOT.hsOutR : SHOT.hsOut); trip(6);
+  const hx = doorX(hTrain, 2, 1);
+  hA.position.set(hx + 0.2, 0, onEx ? -3.5 : onLc ? 3.5 : -1.2); hB.position.set(hx - 0.3, 0, onEx ? -3.7 : onLc ? 3.7 : -1.4); hA.rotation.y = hB.rotation.y = onLc ? Math.PI : 0;
+  await uncover();
+  await Promise.all([walkPath(hA, [[hx + 0.2, 0, onLc ? 1.3 : -1.2], [-13.9, 0, 0.3]], 1.4, { face: 0 }), wait(0.3).then(() => walkPath(hB, [[hx - 0.3, 0, onLc ? 1.5 : -1.4], [-12.9, 0, 0.1]], 1.4, { face: 0 }))]);
+  if (!ok()) return;
+  if (onEx) doors(hTrain, 1, false, 1.4).then(() => depart(hTrain, 90, 7));
+  if (onLc) { await doors(hrTrain, -1, false, 1.2); depart(hrTrain, 90, 5).then(() => (hrTrain.visible = false)); await wait(3.4); if (!ok()) return; }
+  await camTo(S.ex.length >= 3 ? SHOT.hsExits3 : SHOT.hsExits, 1.8);
+  if (mv) { await emmaSays('Change of plan! I walked over to ' + M.addr + '.', `I'm at ${M.corner} now.`); if (!ok()) return; }
+  const E = exitD(at, G.meet, closedI >= 0 ? S.ex[closedI][0] : null); E.best = 'x' + walks.indexOf(okW);
+  let ex, xi;
+  for (;;) {
+    ex = await ask(E); if (!ok()) return;
+    xi = Math.max(0, E.options.findIndex(o => o.id === ex.choice));
+    if (xi !== closedI) break;
+    leg(false, `Tried the ${S.ex[xi][0]} exit: closed today`, ex, 2); vis('dock', false);
+    gesture(hA, 'point', 1.0); await Promise.all([walkPath(hA, [[EXIT_X[xi] + 1.3, 0, 0.42]], 1.6), walkPath(hB, [[EXIT_X[xi] + 1.2, 0, -0.5]], 1.6)]); if (!ok()) return;
+    showToast('<b>Exit closed</b> · this exit is closed for repairs today.'); addMin(2, true); await wait(2.4);
+    await Promise.all([walkPath(hA, [[-13.9, 0, 0.3]], 1.6, { face: 0 }), walkPath(hB, [[-12.9, 0, 0.1]], 1.6, { face: 0 })]); if (!ok()) return;
+  }
+  vis('dock', false);
+  const good = v[xi], corner = S.ex[xi][0];
+  leg(good, good ? `Took the ${corner} exit` : `Took the ${corner} exit: Emma is ${Math.round(walks[xi])} minutes away`, ex, good ? 0 : Math.round(walks[xi] - okW));
+  gesture(hA, 'point', 1.2); await wait(0.5);
+  if (!good) makeLost(corner);
+  if (xi === 1) {   // the far end of the platform: along it, a cut, then up on the corner
+    walkPath(hA, [[-21, 0, -0.5]], 1.7); walkPath(hB, [[-22, 0, -1.0]], 1.7); await wait(2.6);
+    const b = await dip(); if (!ok()) return;
+    emma.visible = good; meetSet(!good); hA.position.set(16.0, SY, 0.95); hB.position.set(15.2, SY, 0.2); setShot(SHOT.hsStreet);
+    const w1 = walkPath(hA, [[19.4, SY, 1.9]], 1.5, { face: Math.PI / 2 }), w2 = walkPath(hB, [[19.2, SY, 0.9]], 1.5, { face: Math.PI / 2 });
+    await b(); addMin(1); await Promise.all([w1, w2]);
+  } else {
+    const pA = [[-10.8, 0, 0.42], [-2.4, MZ, 0.42], [1.6, MZ, 0.06], [4.6, MZ, 0.06], [9.4, MZ, 0.95], [16.6, SY, 0.95], [19.4, SY, 1.9]], pB = [[-10.8, 0, -0.42], [-2.4, MZ, -0.42], [1.6, MZ, -1.26], [4.6, MZ, -1.26], [9.4, MZ, 0.2], [16.6, SY, 0.2], [18.6, SY, 2.9]];
+    if (xi === 2) {
+      await Promise.all([walkPath(hA, [[-12.6, 0, 1.75], [-5.6, 0, 1.75]], 1.7), wait(0.3).then(() => walkPath(hB, [[-13.0, 0, 2.0], [-6.4, 0, 2.0]], 1.7))]); if (!ok()) return;
+      const b = await dip(); if (!ok()) return; hA.position.set(-2.4, MZ, 0.42); hB.position.set(-2.4, MZ, -0.42); pA.splice(0, 2); pB.splice(0, 2); setShot(SHOT.hsUp); await b();
+    }
+    emma.visible = good;
+    const uA = walkPath(hA, pA, 1.5, { face: Math.PI / 2 }), uB = wait(0.45).then(() => walkPath(hB, pB, 1.5, { face: Math.PI / 2 }));
+    if (xi !== 2) { await wait(1.0); camTo(SHOT.hsUp, 3.0); await wait(4.2); } else await wait(1.2);
+    camTo(SHOT.hsGates, 3.0);
+    turnstile(HU, 0.06, hA, -1); turnstile(HU, -1.26, hB, -1);
+    await until(() => hA.position.x > 12.5); camTo(SHOT.hsStreet, 2.6, ease, 1.5);
+    await Promise.all([uA, uB]); addMin(1); if (!ok()) return;
+    if (!good) meetSet(true);
+  }
+  addMin(Math.max(1, Math.round(Math.min(walks[xi], 12))));
+  if (!good) {
+    hA.userData.look = 0.7; hB.userData.look = -0.7; await wait(1.0); hA.userData.look = hB.userData.look = 0;
+    await emmaSays(`I don't see you! I'm at ${M.corner}. Which exit did you take?`); if (!ok()) return;
+    const ld = lostD(corner, G.meet); ld.best = 'walk'; await ask(ld); if (!ok()) return; vis('dock', false);
+    const b2 = await dip(`${Math.round(walks[xi])} minutes later`); addMin(Math.round(walks[xi]), true); emma.visible = true; meetSet(false); await b2();
+  }
+  await meetEmma(); return { done: true };
+}
+
 // =================== result and feedback ===================
 function stats() {
   const s = { A: { turns: 0, words: 0, q: 0 }, B: { turns: 0, words: 0, q: 0 } };
@@ -1178,7 +1687,7 @@ function showResult() {
   $('rh').textContent = late > 0 ? 'You made it. A little late!' : G.wrong ? 'You met Emma on time!' : 'A perfect trip!';
   $('stars').innerHTML = '★'.repeat(stars) + `<s>${'★'.repeat(3 - stars)}</s>`;
   $('rt').textContent = fmt(G.min);
-  $('rs').className = late > 0 ? 'late' : 'ok'; $('rs').textContent = late > 0 ? `${late} min late · ${G.wrong} wrong turn${G.wrong === 1 ? '' : 's'}` : `${-late} min early · ${G.wrong} wrong turn${G.wrong === 1 ? '' : 's'}`;
+  $('rs').className = late > 0 ? 'late' : 'ok'; $('rs').textContent = late > 0 ? `${late} min late · ${G.wrong} wrong turn${G.wrong === 1 ? '' : 's'}` : `${-late} min early · ${G.wrong} wrong turn${G.wrong === 1 ? '' : 's'}`; if (TR) $('rs').textContent += ` · trip ${TR.code}`;
   $('legs').innerHTML = G.legs.map(l => `<div class="${l.ok ? '' : 'x'}"><i>${l.ok ? '✓' : '↺'}</i><span>${esc(l.text)}${l.quote ? `<q>${esc(l.quote)}</q>` : ''}</span><em>${l.cost ? `+${l.cost} min` : ''}</em></div>`).join('');
   const s = stats(), tot = s.A.words + s.B.words || 1, shareA = Math.round(s.A.words / tot * 100);
   $('share').firstElementChild.style.width = shareA + '%';
@@ -1307,7 +1816,7 @@ function begin(mode) {
 }
 
 // =================== start ===================
-window.__say = say; window.__dbg = { GD, mapPts: () => mapPts(), THREE, active, BUN, bundle, heraldSc, ride, camera, show, setShot, HU, hallScene, get station() { return (BUN.s57 || bundle('s57')).sc; }, get SU() { return (BUN.s57 || bundle('s57')).U; }, underground: (k, on) => { const B = bundle(k || 's57'); underground(B.sc, B.ST, on); } }; window.__state = () => ({ stage: document.body.dataset.stage, decision: G.decision && G.decision.id, rideLast: !!G.rideLast, level: LV, min: G.min, wrong: G.wrong, done: !!window.__done, turns: talk.turns.length, muted: !!talk.muted });
+window.__say = say; window.__dbg = { GD, mapPts: () => mapPts(), THREE, active, BUN, bundle, heraldSc, ride, camera, show, setShot, HU, hallScene, get station() { return (BUN.s57 || bundle('s57')).sc; }, get SU() { return (BUN.s57 || bundle('s57')).U; }, underground: (k, on) => { const B = bundle(k || 's57'); underground(B.sc, B.ST, on); } }; window.__state = () => ({ trip: tripCode(), best: GD.d && GD.d.best, opts: GD.d && GD.d.options && GD.d.options.map(o => o.id), legs: G.legs.map(l => (l.ok ? "+ " : "x ") + l.text), stage: document.body.dataset.stage, decision: G.decision && G.decision.id, rideLast: !!G.rideLast, level: LV, min: G.min, wrong: G.wrong, done: !!window.__done, turns: talk.turns.length, muted: !!talk.muted });
 (async () => {
   await document.fonts.ready;
   start();
