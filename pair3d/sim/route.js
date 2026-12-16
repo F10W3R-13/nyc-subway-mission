@@ -38,8 +38,8 @@ export function graph(cut = {}, waits = {}) {
     for (const { line, routes } of here) for (const r of routes) for (const dir of ['down', 'up']) {
       const seq = runOf(line, r, dir, cut), i = seq.indexOf(s.key); if (i < 0) continue;
       const T = `train:${s.key}:${r}:${dir}`;
-      add(T, `plat:${s.key}:${line}:${dir}`, 0.5, { kind: 'off' });
-      if (i < seq.length - 1) add(T, `train:${seq[i + 1]}:${r}:${dir}`, rideMin(s.key, seq[i + 1]), { kind: 'ride' });
+      add(T, `plat:${s.key}:${line}:${dir}`, s.off ? 8 : 0.5, { kind: 'off' });   // off the map: never part of a good way
+      if (i < seq.length - 1) add(T, `train:${seq[i + 1]}:${r}:${dir}`, rideMin(s.key, seq[i + 1]) + (STATIONS[seq[i + 1]].off && !s.off ? 30 : 0), { kind: 'ride' });   // the game stops them at the map's edge
     }
   }
   return E;

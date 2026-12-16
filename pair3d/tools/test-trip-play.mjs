@@ -27,6 +27,7 @@ async function play(browser, level, code, tag) {
     if (polls === 4) { order.push(d); if (process.env.V) console.log(`  ${t}s ${state.trip} ${d} -> ${state.best}`); if (process.env.SNAP) await p.screenshot({ path: `${process.env.SNAP}/${state.trip}_${tag}_${String(order.length).padStart(2, '0')}_${d.replace(/[|]/g, '-')}.jpg`, type: 'jpeg', quality: 70 }); }
     let o = state.best || (state.opts || [])[0];
     if (tag === 'bad' && !seen[d] && order.length % 2 === 0 && order.length <= 8 && !/^(pay|lost|hold)/.test(d)) { const w = (state.opts || []).filter(x => x !== state.best && x !== 'back'); if (w.length) o = w[0]; }
+    for (const [pre, opt] of (process.env.FORCE || '').split(',').filter(Boolean).map(x => x.split('='))) if (d.startsWith(pre) && (state.opts || []).includes(opt) && !seen['F' + d]) { o = opt; break; }   // FORCE=getOff_Q_down_herald=stay,between=walk
     const how = await p.evaluate(o => {
       const G = window.__dbg.GD, D = G.d; if (!D) return null;
       if (document.getElementById('goB')) return { go: 1 };
@@ -35,7 +36,7 @@ async function play(browser, level, code, tag) {
       const pin = G.pins.find(q => q.opt === o && q.r); return pin ? { xy: [(pin.r[0] + pin.r[2]) / 2, (pin.r[1] + pin.r[3]) / 2], menu: 1 } : null;
     }, o);
     if (!how) { if (polls === 60) errs.push(`no way to pick ${o} at ${d}`); continue; }
-    if (how.go) { await p.click('#goB'); seen[d] = 1; polls = 1; continue; }
+    if (how.go) { await p.click('#goB'); seen[d] = 1; seen['F' + d] = 1; polls = 1; continue; }
     if (how.btn) { await p.click(`#stat button[data-o="${how.btn}"]`); continue; }
     await p.mouse.move(...how.xy); await adv(0.2); await p.mouse.down(); await p.mouse.up(); await adv(0.4);
     if (how.menu) { if (await p.$('#tipGo')) await p.click('#tipGo'); else errs.push(`no Go here for ${o} at ${d}`); }

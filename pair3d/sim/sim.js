@@ -1419,8 +1419,11 @@ async function phaseRideT(R0) {
   const realCut = cutEv ? { ...CUT, routes: { ...CUT.routes, [route]: { at: cutEv.at, dir } } } : CUT;   // this train ends there
   const seq = runOf(line, route, dir, realCut), i0 = seq.indexOf(R0.from);
   let stops = seq.slice(i0 + 1); const firstOff = stops.findIndex(k => STATIONS[k].off);
-  if (firstOff >= 0) stops = stops.slice(0, firstOff + 1);   // past the edge of the map: one stop, then off
-  if (!stops.length) return { at: R0.from, line, dir, route };
+  const edge = firstOff >= 0; if (edge) stops = stops.slice(0, firstOff);   // the map's last station: Emma stops them there (they never ride off the map)
+  if (!stops.length) {   // boarded toward the edge at the edge itself: off again at once
+    await uncover(); await emmaSays(`Wait, that train leaves my map! Get off and go back the other way.`); leg(false, `Got on a train leaving the map at ${STATIONS[R0.from].name}`, null, 2); addMin(2, true);
+    return { at: R0.from, line, dir, route };
+  }
   const endsHere = k => k === seq[seq.length - 1];   // the end of the line, or where this train ends early
   const R = { route, dest: R0.dest, sub: R0.sub, line, dir, from: STATIONS[R0.from].name, corner: meetOf().corner,
     fromKey: R0.from, list: [STATIONS[R0.from].name, ...stops.map(k => STATIONS[k].name)], stops: stops.map(k => stopOf(k, line, route, endsHere(k))) };
@@ -1449,7 +1452,10 @@ async function phaseRideT(R0) {
     await wait(0.4); chime(); await doors(RD.train, -1, true, 1.4);
     if (end) {   // the end of the line, a train that ends early, or the edge of the map: everybody off
       if (cutEv && k === cutEv.at) { fired(cutEv, `The ${route} ended early at ${S.name}`); Object.assign(WAITS, cutEv.waits); relearn(); leg(true, `Last stop for this train: off at ${S.name}`, null); }
-      else if (S.off) { leg(false, `Rode past the map, to ${S.name}`, null); showToast(`<b>${esc(S.name)}</b> · this is off your map. Get off and find the way back.`); }
+      else if (edge && last && !v.off) {   // the edge of the map: a game rule, Emma calls them back
+        leg(false, `Rode to the edge of the map, at ${S.name}`, null, 2); addMin(2, true);
+        await emmaSays(`Stop! ${S.name} is already the edge of my map. You went too far.`, 'Get off there and come back!'); if (!ok()) return;
+      }
       else leg(v.off, `Got off at ${S.name}`, null);
       await wait(2.2); vis('dock', false); await doorWipe(true, 0.6); cover = 'doors'; stripHide();
       return { at: k, line, dir, route, cut: !!(cutEv && cutEv.done) };
@@ -1536,9 +1542,9 @@ async function phaseHallT(at, line, dir, waitRoute) {
 // off at a stop that is not where they wanted: wait for the next train, ride back, or walk
 async function phaseBetweenT(a) {
   const { at, line, dir, route } = a, S = STATIONS[at];
-  const walk = S.off ? 99 : exitWalk(at, meetOf().at).m, back = dir === 'down' ? 'up' : 'down';
+  const walk = footTo(at), back = dir === 'down' ? 'up' : 'down';
   const wMin = WAITS[`${platN(at, line, dir)}|${route}`] ?? 5;
-  const bc = { wait: best(`train:${at}:${route}:${dir}`) + wMin, back: best(platN(at, line, back)) + 2, walk: S.off ? Infinity : best(`street:${at}`) + 1 }, v = verdict(bc);
+  const bc = { wait: best(`train:${at}:${route}:${dir}`) + wMin, back: best(platN(at, line, back)) + 2, walk: walk + 1 }, v = verdict(bc);
   const B = bundle(platformOf(at, line, dir, null)); parkTrains(B);
   underground(B.sc, B.ST, true); show(B.sc); setStage('station'); B.sc.add(kA, kB);
   const lc = !LINES[line].route[route]?.ex, z = lc ? 1.5 : -1.5;
@@ -1591,7 +1597,11 @@ function arrivalTrain(route, line, dir) {
   if (ex) hTrain = nt; else hrTrain = nt;
   return { t: nt, ex };
 }
+// minutes on foot from a station to Emma: from its best exit, or (a station past the map edge has no exits drawn) from the station itself
+const footTo = at => (STATIONS[at].ex ? exitWalk(at, meetOf().at).m : walkMin([STATIONS[at].x, STATIONS[at].y], meetOf().at));
 async function phaseArrive(at, a) {
+  // on foot they come round Emma's own corner: show the street of the station nearest her, not the one they left
+  if (a.walked) { const near = Object.values(STATIONS).filter(s => !s.off && s.ex).sort((x, y) => exitWalk(x.key, meetOf().at).m - exitWalk(y.key, meetOf().at).m)[0].key; at = near; a = { ...a, line: linesAt(near)[0].line, dir: 'down' }; }
   const S = STATIONS[at];
   arrivalFor(at, a.line);
   // Emma moved: she says so before they choose an exit, and the judge now measures to her new corner
@@ -1599,7 +1609,7 @@ async function phaseArrive(at, a) {
   if (mv) { fired(mv, `Emma moved to ${MEET[mv.to].corner}`); G.meet = mv.to; relearn(); $('meetAt').textContent = meetOf().corner; }
   const M = meetOf();
   const walks = S.ex.slice(0, 3).map(([t, p]) => walkMin(p, M.at));
-  const cl = evOf('exitClosed', e => e.at === at);
+  const cl = !a.walked && evOf('exitClosed', e => e.at === at);
   const closedI = cl ? walks.indexOf(Math.min(...walks)) : -1;
   if (cl) fired(cl, `The ${S.ex[closedI][0]} exit was closed`);
   const okW = Math.min(...walks.filter((w, i) => i !== closedI)), v = walks.map((w, i) => i !== closedI && w <= okW + 2);
@@ -1630,7 +1640,7 @@ async function phaseArrive(at, a) {
   if (onLc) { await doors(hrTrain, -1, false, 1.2); depart(hrTrain, 90, 5).then(() => (hrTrain.visible = false)); await wait(3.4); if (!ok()) return; }
   await camTo(S.ex.length >= 3 ? SHOT.hsExits3 : SHOT.hsExits, 1.8);
   if (mv) { await emmaSays('Change of plan! I walked over to ' + M.addr + '.', `I'm at ${M.corner} now.`); if (!ok()) return; }
-  const E = exitD(at, G.meet, closedI >= 0 ? S.ex[closedI][0] : null); E.best = 'x' + walks.indexOf(okW);
+  const E = exitD(at, G.meet, closedI >= 0 ? S.ex[closedI][0] : null); E.best = 'x' + walks.findIndex((w, i) => i !== closedI && w === okW);
   let ex, xi;
   for (;;) {
     ex = await ask(E); if (!ok()) return;
@@ -1872,7 +1882,7 @@ $('sgo').onclick = () => {
   micTestStop(); begin(inputMode);
 };
 function begin(mode) {
-  talk.mode = mode; talk.auto = Q.has('agree'); queueMicrotask(nameTags); if (mode === 'demo') { talk.names.A = 'Minji'; talk.names.B = 'Junho'; talk.demo = Q.get('demo') || 'oops'; }
+  talk.mode = mode; talk.auto = Q.has('agree'); queueMicrotask(nameTags); if (mode === 'demo') { talk.names.A = 'Minji'; talk.names.B = 'Junho'; talk.demo = Q.get('demo') || 'good'; }
   document.body.dataset.input = mode === 'demo' ? 'demo' : mode;
   tipsRun(mode !== 'demo' && (!RECORD || Q.has('tips')));
   directorConfig({ code: mode === 'demo' ? '' : CODE() });

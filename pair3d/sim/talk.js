@@ -102,6 +102,7 @@ export function decide(d, { until = null, hintAfter = 14 } = {}) {
       const local = ruleScene(d, mine);
       show(local);
       const ai = askScene(d, mine, talk.names);            // the LLM always hears the turn (it also picks events and hints)
+      if (talk.mode === 'demo') return;   // the demo decides when its script is over (below), so a stray word never sends it the wrong way
       const auto = talk.mode === 'demo' || talk.auto;   // outside the demo the pair confirms with Go; the game never guesses that "okay" meant yes
       if (auto && confident(local) && !(d.events && d.events.length)) { finish(local); return; }
       const r = await ai;
@@ -135,6 +136,11 @@ export function decide(d, { until = null, hintAfter = 14 } = {}) {
         demoPos.set(d.id, ++i); say(who, text);
         await wait(0.5);
       }
+      // the script often says "this one" without naming it: when it is over and nothing was decided, the pair
+      // settles on the choice the game judges best, so the demo never waits for a click
+      await wait(1.6); if (done || !d.options || !d.options.length) return;
+      const ids = d.options.map(o => o.id);
+      talk.pick(ids.includes(d.best) ? d.best : ids[0], nextSpeaker(talk.turns.slice(start)));
     })();
   });
 }

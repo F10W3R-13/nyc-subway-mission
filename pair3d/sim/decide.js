@@ -1,7 +1,7 @@
 // The decisions of one trip, made from the subway facts (net.js) and judged by the way to Emma (route.js).
 // Nothing here stores a right answer: each option names the place it leads to, and the game asks route.js which
 // options still get the pair to Emma in good time when the decision comes up.
-import { STATIONS, LINES, MEET, stopsOf, linesAt, complexOf, walkMin } from './net.js';
+import { STATIONS, LINES, MEET, AVE, bway, stopsOf, linesAt, complexOf, walkMin } from './net.js';
 import { runOf, exitWalk } from './route.js';
 import { routesRe } from './plan.js';
 import { D } from './mission.js';
@@ -16,11 +16,40 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const other = d => (d === 'down' ? 'up' : 'down');
 const mosaic = n => n.replace(/–.*$/, '').replace(/\bSt\b/, 'STREET').replace(/\bSq\b/, 'SQUARE').replace(/\bAv\b/, 'AVENUE').toUpperCase();
 // how a station is said, for matching what the players said (its words that are not numbers or "St")
+const ORD = n => `\\b${n}(?:st|nd|rd|th)?`;
+const AVE_WORD = { 5: 'fifth', 6: 'sixth', 7: 'seventh', 8: 'eighth', 9: 'ninth', 10: 'tenth' };
 export function stationRe(k) {
   const s = STATIONS[k], words = s.name.split(/[–\/\s]+/).filter(w => w.length > 2 && !/^(st|sts|av|sq|ctr)$/i.test(w) && !/^\d/.test(w));
-  const num = (s.name.match(/^(\d+)/) || [])[1];
-  const alts = words.map(esc); if (num && !words.length) alts.push(`\\b${num}(?:st|nd|rd|th)?\\s*(?:st|street)\\b`);
+  const alts = words.map(esc);
+  if (!words.length) {   // "23 St", "5 Av": the number, then street or avenue; "5 Av/59 St" needs both said
+    const parts = [...s.name.matchAll(/(\d+)\s*(St|Av)\b/g)].map(([, n, kind]) => (kind === 'St' ? `${ORD(n)}\\s*(?:st|street)\\b` : `(?:${ORD(n)}|\\b${AVE_WORD[n] || n})\\s*(?:av|ave|avenue)\\b`));
+    if (parts.length) alts.push(parts.length === 1 ? parts[0] : '^' + parts.map(x => `(?=.*(?:${x}))`).join('') + '.*');
+  }
   return new RegExp(alts.join('|') || '$^', 'i');
+}
+// what tells one of several same-named stations apart: its avenue (or Broadway) and its trains ("23 St on 6 Av", "the F at 23 St")
+function qualRe(k) {
+  const s = STATIONS[k], onB = Math.abs(bway(57 - (s.y - 110) / 38.8) - s.x) < 30, ave = !onB && Object.entries(AVE).find(([, x]) => Math.abs(x - s.x) < 40);
+  const alts = linesAt(k).flatMap(l => l.routes).map(r => `\\b${r}\\s*(?:train|line)s?\\b|\\bthe ${r}\\b`);
+  if (ave) { const n = (ave[0].match(/^(\d+)/) || [])[1]; alts.push(n ? `(?:${ORD(n)}|\\b${AVE_WORD[n] || n})\\s*(?:av|ave|avenue)\\b` : esc(ave[0].replace(/ Av$/, ''))); }
+  else { const n = 57 - (s.y - 110) / 38.8; if (Math.abs(bway(n) - s.x) < 30) alts.push('broadway'); }
+  return alts.join('|');
+}
+// map options for stations that share a name: saying just the name means the one nearest Emma; another one needs its avenue or a train
+function nameOptions(list, walk) {
+  const by = {}; for (const s of list) (by[s.name] ||= []).push(s.key);
+  const re = {};
+  for (const keys of Object.values(by)) {
+    const base = stationRe(keys[0]).source;
+    if (keys.length === 1) { re[keys[0]] = new RegExp(base, 'i'); continue; }
+    keys.sort((a, b) => walk[a] - walk[b]);
+    const q = Object.fromEntries(keys.map(k => [k, qualRe(k)]));
+    keys.forEach((k, i) => {
+      const others = keys.filter(x => x !== k).map(x => q[x]).join('|');
+      re[k] = i === 0 ? new RegExp(`^(?!.*(?:${others}))(?=.*(?:${base})).*|^(?=.*(?:${base}))(?=.*(?:${q[k]})).*`, 'i') : new RegExp(`^(?=.*(?:${base}))(?=.*(?:${q[k]})).*`, 'i');
+    });
+  }
+  return re;
 }
 
 // ---------- the platform a line has at a station, dressed for one trip ----------
@@ -70,7 +99,8 @@ export function mapD(start, meet) {
   const M = MEET[meet];
   const walk = Object.fromEntries(Object.values(STATIONS).filter(s => !s.off).map(s => [s.key, exitWalk(s.key, M.at).m]));
   const best = Math.min(...Object.values(walk));
-  const opts = Object.values(STATIONS).filter(s => !s.off && s.mapName !== '').map(s => ({ id: s.key, label: s.name, keys: [s.name], re: stationRe(s.key), walk: walk[s.key], ok: walk[s.key] <= best + 2.5 }));
+  const onMap = Object.values(STATIONS).filter(s => !s.off && s.mapName !== ''), nre = nameOptions(onMap, walk);
+  const opts = onMap.map(s => ({ id: s.key, label: s.name, keys: [s.name], re: nre[s.key], walk: walk[s.key], ok: walk[s.key] <= best + 2.5 }));
   return reg({
     id: `map_${start}_${meet}`, step: 1, title: 'Which station is closest to Emma?', guide: 'Find where Emma is. Plan a way there.', light: false,
     situation: `The players look at a paper subway map of Midtown Manhattan. They are at ${STATIONS[start].name}. Their friend Emma waits at ${M.addr}, the corner of ${M.corner}. They must pick the station to ride to. Stations closest to Emma: ${opts.filter(o => o.ok).map(o => o.label).join(', ')}.`,
