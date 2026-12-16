@@ -207,31 +207,40 @@ def score(got, turns):
     hyp = words(hyp_text)
     heard = set(hyp)
     keys = sum(1 for k in KEYS if k in heard) / len(KEYS)
-    # who really spoke at each recognised word's time
-    lab = {}
-    extra, pair_words = 0, []
+    # who really spoke at each recognised word's time. The game reads the turn's label, so that
+    # is the main score; the per-word label AssemblyAI also sends is kept for comparison.
+    extra, pw_turn, pw_word, mixed = 0, [], [], 0
     for t in fin:
         spk = t.get("speaker_label") or "?"
+        seen = set()
         for w in t.get("words", []):
             mid = (w["start"] + w["end"]) / 2000
             who = next((x["who"] for x in turns if x["start"] - 0.15 <= mid <= x["end"] + 0.15), None)
             if who is None:
                 extra += 1
             else:
-                pair_words.append((who, w.get("speaker") or spk))
-    for who, s in pair_words:
-        lab.setdefault(s, {"A": 0, "B": 0})[who] += 1
-    # best one-to-one match of labels to the two players
-    best = 0
-    labels = list(lab)
-    for la in labels + [None]:
-        for lb in labels + [None]:
-            if la is not None and la == lb:
-                continue
-            best = max(best, (lab.get(la, {}).get("A", 0) if la else 0) + (lab.get(lb, {}).get("B", 0) if lb else 0))
+                seen.add(who)
+                pw_turn.append((who, spk))
+                pw_word.append((who, w.get("speaker") or spk))
+        mixed += len(seen) > 1
+
+    def match(pairs):
+        lab = {}
+        for who, s_ in pairs:
+            lab.setdefault(s_, {"A": 0, "B": 0})[who] += 1
+        best, labels = 0, list(lab)
+        for la in labels + [None]:
+            for lb in labels + [None]:
+                if la is not None and la == lb:
+                    continue
+                best = max(best, (lab[la]["A"] if la else 0) + (lab[lb]["B"] if lb else 0))
+        return lab, round(best / max(1, len(pairs)), 2)
+
+    lab, ok_turn = match(pw_turn)
+    _, ok_word = match(pw_word)
     return {
         "wer": round(wer(ref, hyp), 3), "keys": round(keys, 2), "turns": len(fin),
-        "labels": {k: v for k, v in lab.items()}, "speaker_ok": round(best / max(1, len(pair_words)), 2),
+        "labels": lab, "speaker_ok": ok_turn, "speaker_ok_by_word": ok_word, "turns_with_both_players": mixed,
         "words_from_other_tables": extra, "text": [(t.get("speaker_label"), t.get("transcript")) for t in fin],
     }
 
