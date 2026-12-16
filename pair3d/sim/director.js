@@ -87,3 +87,4 @@ export async function askScene(d, turns, names) {
     return { choice: j.choice || null, proposer: j.proposer || null, agreed: !!j.agreed, event: j.event || null, hint: j.hint || null, source: 'ai' };
   } catch { return local; } finally { clearTimeout(timer); }
 }
+export const aiOn = () => !!API.code && API.online !== false;
