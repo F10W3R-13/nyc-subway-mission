@@ -711,6 +711,8 @@ function hallScene(key) {
 }
 // build the chosen level's stations and halls while the players are still on the title and setup screens, one piece
 // per idle moment, and compile their shaders, so the trip does not stall when it starts
+// the drawn trip and what the judge knows; declared before warm(), which an option callback runs during loading
+let TR = null, TRN = null, CUT = { lines: [], routes: {} }, WAITS = {}, NET = null, TRR = Math.random;
 let warmFor = 0;
 function warm(n) {
   if (RECORD || n === warmFor || G.playing) return; warmFor = n; TRN = drawFor(n); if (!TRN) return;
@@ -1227,9 +1229,8 @@ async function meetEmma() {
 // =================== a drawn trip ===================
 // The level is a rule; the trip (start, Emma's corner, surprises) is drawn from it. No step stores a right answer:
 // every choice is judged by asking route.js how soon the pair can still reach Emma from where it leads.
-let TR = null, TRN = null, CUT = { lines: [], routes: {} }, WAITS = {}, NET = null, TRR = Math.random;
 const TOL = 4;
-const meetOf = () => MEET[G.meet];
+function meetOf() { return MEET[G.meet]; }   // a declaration: warm() can run while the module is still loading
 function relearn() { const E = graph(CUT, WAITS); NET = { E, T: toEmma(E, meetOf().at) }; }
 const best = n => NET.T.at(n);
 const platN = (s, line, dir) => `plat:${s}:${line}:${dir}`;
@@ -1248,7 +1249,7 @@ function drawFor(n) {
 const tripCode = () => (TR ? TR.code : '');
 // the platform where a line's trains are boarded, dressed for this trip
 const platformOf = (s, line, dir, trap) => platformDef(s, line, dir, TRR, trap);
-const trapAt = (s, line, dir) => { const t = (TR.traps || []).find(x => x.kind === 'wrongTrain' && x.at === s); return t ? { dir, routes: t.routes } : null; };
+const trapAt = (s, line, dir) => { const t = (((TR || TRN) || {}).traps || []).find(x => x.kind === 'wrongTrain' && x.at === s); return t ? { dir, routes: t.routes } : null; };
 
 async function runTrip() {
   RID = newRun(); WALKING.n = 0;
