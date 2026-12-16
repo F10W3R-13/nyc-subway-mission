@@ -28,16 +28,15 @@ module.exports = async (req, res) => {
   let real;
   if (req.query && req.query.real) {
     const run = async (name, body) => {
-      const h = require("./" + name + ".js"), cfg = h._cfg || h.CFG, keep = cfg ? cfg.timeoutMs : 0; if (cfg) cfg.timeoutMs = 40000;
+      const h = require("./" + name + ".js");
       const t0 = Date.now(); let out = null;
       await h({ method: "POST", body: { code, ...body } }, { setHeader() {}, status() { return this; }, json(j) { out = j; } });
-      if (cfg) cfg.timeoutMs = keep;
       return { ms: Date.now() - t0, ok: !!out && !out.fallback, keys: out ? Object.keys(out).slice(0, 8) : [] };
     };
     const turns = [{ who: "A", text: "Which way do we go, uptown or downtown?" }, { who: "B", text: "Emma is on 34th Street, so downtown." }, { who: "A", text: "Okay, let's go downtown." }];
     real = {
-      scene: await run("scene", { names: { A: "Mina", B: "Joon" }, turns, scene: { id: "stairs", question: "Which platform?", situation: "Two staircases: Uptown and Downtown.", options: [{ id: "uptown", label: "Uptown", keys: ["uptown"] }, { id: "downtown", label: "Downtown", keys: ["downtown"] }], events: [] } }),
-      report: await run("report", { names: { A: "Mina", B: "Joon" }, turns, steps: [{ n: 1, who: "A", text: "downtown" }], events: [], seconds: 300, mission: { goal: "Meet Emma at 5 Av & W 34 St" } }),
+      scene: req.query.real === "report" ? undefined : await run("scene", { names: { A: "Mina", B: "Joon" }, turns, scene: { id: "stairs", question: "Which platform?", situation: "Two staircases: Uptown and Downtown.", options: [{ id: "uptown", label: "Uptown", keys: ["uptown"] }, { id: "downtown", label: "Downtown", keys: ["downtown"] }], events: [] } }),
+      report: req.query.real === "scene" ? undefined : await run("report", { names: { A: "Mina", B: "Joon" }, turns, steps: [{ n: 1, who: "A", text: "downtown" }], events: [], seconds: 300, mission: { goal: "Meet Emma at 5 Av & W 34 St" } }),
     };
   }
   // ?diag=scene|report[&effort=none|low][&model=...][&max=n]: one raw call on the Go path with that prompt, to see why it is slow or bad
