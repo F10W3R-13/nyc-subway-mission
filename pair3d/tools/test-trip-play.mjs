@@ -12,6 +12,7 @@ const page = (process.env.PAGE ? 'file://' + process.env.PAGE : new URL('../dist
 async function play(browser, level, code, tag) {
   const p = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   const errs = []; p.on('pageerror', e => errs.push(String(e).slice(0, 300)));
+  p.on('console', m => { if (m.type() === 'error' && /Uncaught/.test(m.text())) errs.push(m.text().slice(0, 300)); });   // a rejected promise is not a pageerror
   await p.goto(page + `&level=${level}` + (code ? `&trip=${code}` : '')); await p.waitForFunction('window.__ready');
   const adv = s => p.evaluate(a => window.__advance(1 / 10, Math.round(a * 10)), s);
   const order = [], seen = {};
