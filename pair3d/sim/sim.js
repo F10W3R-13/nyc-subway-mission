@@ -1736,29 +1736,104 @@ function toTitle() {
   vis('title', true);
 }
 let inputMode = 'keys';
+// ---- before the trip: How to play (its own big panel), then one setting per page with Back / Next ----
+// Steps: how → names → talk → (mic → voiceA → voiceB, microphone only) → level. The voice pages are the whole
+// screen for one player: the game hears A, ties that voice to A, then moves on to B by itself.
+const SETUP = ['how', 'names', 'talk', 'mic', 'voiceA', 'voiceB', 'level'];
+const STEP_NAME = { names: 'Players', talk: 'Talking', mic: 'Microphone', voiceA: () => `${nm('A')}’s voice`, voiceB: () => `${nm('B')}’s voice`, level: 'Level' };
+const setupSteps = () => SETUP.filter(s => inputMode === 'mic' || !['mic', 'voiceA', 'voiceB'].includes(s));
+let step = 'how', voiced = {}, voiceGen = 0;
+// the step strip at the top of the settings: done · now · still to come
+function drawSteps() {
+  const list = setupSteps().filter(x => x !== 'how'), at = list.indexOf(step);
+  $('steps').innerHTML = list.map((x, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}">${esc(typeof STEP_NAME[x] === 'function' ? STEP_NAME[x]() : STEP_NAME[x])}</li>`).join('');
+  return list;
+}
+const paneOf = s => (s.startsWith('voice') ? 'voice' : s);
+function goStep(s) {
+  const was = step; step = s;
+  if (was === 'mic' && s !== 'mic') micTestStop();
+  if (s === 'talk' || s === 'mic' || s === 'names' || s === 'how') { if (micOn()) stopMic(); voiced = {}; voiceGen++; }
+  const el = $('setup'); el.dataset.step = s; el.dataset.p = paneOf(s);
+  const list = drawSteps(), last = s === list[list.length - 1];
+  $('snext').style.display = last ? 'none' : ''; $('sgo').style.display = last ? '' : 'none'; $('snext').disabled = false;
+  if (s === 'names') setTimeout(() => $('inA').focus(), 50);
+  if (s === 'talk') setMode(inputMode);
+  if (s === 'mic') { $('mnote').className = 'note'; $('mnote').textContent = ''; listMics(); micTestStart(); }
+  if (s === 'voiceA' || s === 'voiceB') voiceStep(s.slice(-1));
+  if (s === 'level') drawLevels();
+}
+function stepBy(k) {
+  const list = setupSteps(), i = list.indexOf(step);
+  if (k < 0 && i <= 0) { micTestStop(); stopMic(); vis('setup', false); vis('title', true); return; }
+  if (k > 0 && !stepOk()) return;
+  goStep(list[clamp(i + k, 0, list.length - 1)]);
+}
+// what a page needs before Next
+function stepOk() {
+  if (step === 'names') { $('inA').value = $('inA').value.trim() || 'Minji'; $('inB').value = $('inB').value.trim() || 'Junho'; talk.names.A = $('inA').value; talk.names.B = $('inB').value; }
+  if (step === 'talk' && inputMode === 'mic' && !CODE()) { $('snote').className = 'note err'; $('snote').textContent = 'Enter your team code to use the microphone.'; $('inCode').focus(); return false; }
+  if (step.startsWith('voice') && !voiced[step.slice(-1)]) return false;
+  return true;
+}
 function setMode(m) {
   inputMode = m; $('mMic').classList.toggle('on', m === 'mic'); $('mKeys').classList.toggle('on', m === 'keys');
-  $('micRow').style.display = m === 'mic' ? 'flex' : 'none'; if (m === 'mic') listMics(); else micTestStop(); drawLevels();
-  $('codeRow').style.display = 'flex'; $('snote').className = 'note';
-  $('howTalk').textContent = m === 'mic' ? 'First you each say hello, so the game knows your voices. Then it only listens, and gives you feedback at the end.' : 'Type what each of you says. The game only reads it, and gives you feedback at the end.';
-  $('snote').innerHTML = m === 'mic' ? 'The game listens to both of you through one microphone. Enter your <b>class code</b>, then you will each say hello.' : 'Type each line and press Enter. Tab switches the speaker. With a <b>class code</b> the AI director reads your talk; without one the game uses simple rules.';
+  $('snote').className = 'note';
+  $('snote').innerHTML = m === 'mic' ? 'Enter the <b>team code</b> your teacher gave you. Next you check the microphone, and then you each say hello so the game knows your voices.' : 'Enter the <b>team code</b> your teacher gave you. With it, the AI reads your talk and gives better feedback. Without one, the game uses simple rules.';
+  $('inCode').placeholder = m === 'mic' ? 'Team code' : 'Team code (if you have one)';
+  if (step === 'talk') drawSteps();
 }
-// How to play: four cards on the setup screen, one at a time
+// a voice page: start the microphone (first time), then wait for this player's hello
+async function voiceStep(w) {
+  const gen = ++voiceGen, o = w === 'A' ? 'B' : 'A', line = `“Hi, I’m ${nm(w)}. Nice to meet you.”`;
+  $('vH').textContent = `${nm(w)}, say hello`; $('vnA').textContent = nm('A'); $('vnB').textContent = nm('B'); $('vSay').textContent = line;
+  $('vpA').className = `vp a${w === 'A' ? ' now' : voiced.A ? ' ok' : ''}`; $('vpB').className = `vp b${w === 'B' ? ' now' : voiced.B ? ' ok' : ''}`;
+  const stat = (html, cls = '') => { $('vStat').className = 'vstat ' + cls; $('vStat').innerHTML = html; };
+  const act = btns => { $('vAct').innerHTML = btns.map(([id, t, go]) => `<button type="button" class="btn${go ? ' go' : ''}" data-a="${id}">${t}</button>`).join(''); $('vAct').querySelectorAll('button').forEach(b => (b.onclick = () => VACT[b.dataset.a](w))); };
+  $('snext').disabled = !voiced[w];
+  if (voiced[w]) { $(`vp${w}`).className = `vp ${w.toLowerCase()} ok`; stat(`Got it. The game knows ${esc(nm(w))}’s voice.`, 'ok'); act([['redo', 'Say it again']]); return; }
+  act([]);
+  try {
+    if (!micOn()) { stat('Starting the microphone…'); await startMic(CODE(), $('micSel').value); }
+    if (gen !== voiceGen) return;
+    stat(`<b>${esc(nm(w))}</b>, read the line out loud. ${esc(nm(o))}, stay quiet for a moment.`);
+    await hearPlayer(w, why => { if (gen === voiceGen) stat(why === 'same' ? `That sounded like ${esc(nm(o))}. <b>${esc(nm(w))}</b>, please say it again.` : `A little longer, please. <b>${esc(nm(w))}</b>, say the whole line.`, 'err'); });
+  } catch (e) {
+    if (gen !== voiceGen) return;
+    const m = String(e && e.message);
+    stat(m === 'code' || /token|401/.test(m) ? 'That team code did not work. Check it, or play with the keyboard.' : 'The microphone could not start here. Allow it in the browser, or play with the keyboard.', 'err');
+    stopMic(); act([['retry', 'Try again'], ['code', 'Change the code'], ['keys', 'Use the keyboard', true]]); return;
+  }
+  if (gen !== voiceGen) return;
+  voiced[w] = true; $(`vp${w}`).className = `vp ${w.toLowerCase()} ok`; stat(`Got it. The game knows ${esc(nm(w))}’s voice.`, 'ok'); $('snext').disabled = false; act([['redo', 'Say it again']]);
+  await wait(1.2); if (gen === voiceGen && step === 'voice' + w) stepBy(1);   // on to the next player by itself
+}
+const VACT = {
+  redo: w => { voiced[w] = false; voiceStep(w); },
+  retry: w => voiceStep(w),
+  code: () => goStep('talk'),
+  keys: () => { setMode('keys'); goStep('level'); },
+};
+// How to play: four big cards, one at a time; Skip goes straight to the settings
 let howI = 0;
 function howGo(i) {
   const cards = [...$('how').querySelectorAll('.hc')]; howI = clamp(i, 0, cards.length - 1);
   cards.forEach((c, k) => c.classList.toggle('on', k === howI)); [...$('howDots').children].forEach((c, k) => c.classList.toggle('on', k === howI));
-  $('howN').textContent = `${howI + 1} / ${cards.length}`; $('howPrev').disabled = howI === 0; $('howNext').disabled = howI === cards.length - 1;
+  $('howN').textContent = `${howI + 1} / ${cards.length}`; $('howH').textContent = cards[howI].querySelector(':scope > b').textContent;
+  $('howPrev').disabled = howI === 0; $('howNext').textContent = howI === cards.length - 1 ? 'Set up the game ›' : 'Next ›';
 }
-$('howPrev').onclick = () => howGo(howI - 1); $('howNext').onclick = () => howGo(howI + 1);
+$('howPrev').onclick = () => howGo(howI - 1); $('howNext').onclick = () => (howI === 3 ? goStep('names') : howGo(howI + 1));
+$('howSkip').onclick = () => goStep('names'); $('howBack').onclick = () => stepBy(-1);
 [...$('howDots').children].forEach((c, k) => (c.onclick = () => howGo(k))); howGo(0);
+$('snext').onclick = () => stepBy(1); $('sback').onclick = () => stepBy(-1);
 $('mMic').onclick = () => setMode('mic'); $('mKeys').onclick = () => setMode('keys');
+['inA', 'inB', 'inCode'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); stepBy(1); } }));
 function drawLevels() {
   $('lvSeg').innerHTML = LEVELS.map(l => `<button type="button" data-l="${l.n}" class="${opt.level === l.n ? 'on' : ''}" title="${esc(l.title)}">${l.n}</button>`).join('');
   $('lvSeg').querySelectorAll('button').forEach(b => (b.onclick = () => { setOption('level', +b.dataset.l); drawLevels(); }));
   const l = curLevel(); $('lvNote').innerHTML = `<b>${esc(l.title)}</b> · ${esc(l.blurb)}`;
 }
-// microphone: pick a device and see the level move before the trip starts
+// microphone: pick a device and see the level move before the voices
 const micTest = { stream: null, raf: 0 };
 async function listMics() {
   try {
@@ -1774,37 +1849,23 @@ async function micTestStart() {
   try {
     const s = micTest.stream = await window.STT.mic($('micSel').value); await listMics();
     const c = new AudioContext(), an = c.createAnalyser(); an.fftSize = 512; c.createMediaStreamSource(s).connect(an); const buf = new Float32Array(an.fftSize);
-    $('micTest').textContent = 'Stop'; $('snote').className = 'note'; $('snote').innerHTML = 'Say something. The green bar should move when you talk.';
+    $('micTest').textContent = 'Stop'; $('mnote').className = 'note'; $('mnote').textContent = '';
     const loop = () => { if (micTest.stream !== s) { c.close(); return; } an.getFloatTimeDomainData(buf); let x = 0; for (const v of buf) x += v * v; $('micLv').style.width = Math.min(100, Math.sqrt(x / buf.length) * 600) + '%'; micTest.raf = requestAnimationFrame(loop); };
     loop();
-  } catch { micTestStop(); $('snote').className = 'note err'; $('snote').textContent = 'This microphone could not start. Allow it in the browser, or pick another one.'; }
+  } catch { micTestStop(); $('mnote').className = 'note err'; $('mnote').textContent = 'This microphone could not start. Allow it in the browser, or pick another one. You can also go back and play with the keyboard.'; }
 }
 $('micTest').onclick = () => (micTest.stream ? micTestStop() : micTestStart());
 $('micSel').onchange = () => { if (micTest.stream) micTestStart(); };
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listMics);
-$('tstart').onclick = () => { vis('title', false); setMode(inputMode); vis('setup', true); };
+// the ring around the player who is saying hello follows the microphone level
+onTick(() => { if ($('setup').dataset.p === 'voice') document.querySelectorAll('.vp.now .av u').forEach(u => u.style.setProperty('--lv', 1 + Math.min(0.12, micLevel() * 0.3))); });
+$('tstart').onclick = () => { vis('title', false); howGo(0); goStep('how'); vis('setup', true); };
 $('tdemo').onclick = () => begin('demo');
 $('topt').onclick = () => { drawOptions($('olist')); vis('title', false); vis('options', true); };
 $('oback').onclick = () => { vis('options', false); vis('title', true); };
-$('sback').onclick = () => { micTestStop(); vis('setup', false); vis('title', true); };
-$('sgo').onclick = async () => {
+$('sgo').onclick = () => {
   talk.names.A = $('inA').value.trim() || 'Minji'; talk.names.B = $('inB').value.trim() || 'Junho';
-  if (inputMode === 'mic') {
-    const note = $('snote'); $('sgo').disabled = true;
-    try {
-      if (!CODE()) throw new Error('code');
-      note.className = 'note'; note.innerHTML = 'Starting the microphone…';
-      micTestStop(); await startMic(CODE(), $('micSel').value);
-      const again = w => why => { note.innerHTML = why === 'same' ? `That sounded like ${esc(nm(w === 'A' ? 'B' : 'A'))}. <b>${esc(nm(w))}</b>, please say it again: “Hi, I’m ${esc(nm(w))}. Nice to meet you.”` : `A little longer, please. <b>${esc(nm(w))}</b>, say: “Hi, I’m ${esc(nm(w))}. Nice to meet you.”`; };
-      note.innerHTML = `<b>${esc(nm('A'))}</b>, say: “Hi, I’m ${esc(nm('A'))}. Nice to meet you.”`; await hearPlayer('A', again('A'));
-      note.innerHTML = `Got it. <b>${esc(nm('B'))}</b>, say: “Hi, I’m ${esc(nm('B'))}. Nice to meet you.”`; await hearPlayer('B', again('B'));
-    } catch (e) {
-      note.className = 'note err'; const m = String(e && e.message);
-      note.textContent = m === 'code' || m === 'code' ? 'Enter your class code to use the microphone.' : /token|401|code/.test(m) ? 'That class code did not work. Check it, or play with the keyboard.' : 'The microphone could not start here. Allow it in the browser, or play with the keyboard.';
-      stopMic(); $('sgo').disabled = false; return;
-    }
-    $('sgo').disabled = false;
-  }
+  if (inputMode === 'mic' && !(voiced.A && voiced.B && micOn())) { goStep(voiced.A ? 'voiceB' : 'voiceA'); return; }
   micTestStop(); begin(inputMode);
 };
 function begin(mode) {

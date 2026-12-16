@@ -169,11 +169,6 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 .card { width: 760px; border-radius: 22px; padding: 28px 30px; background: linear-gradient(180deg, rgba(31,38,74,.97), rgba(22,27,56,.98)); box-shadow: 0 30px 80px rgba(5,10,30,.55); }
 .card h2 { font: 600 28px/1.1 Fredoka, sans-serif; } .card h2 small { display: block; margin-bottom: 8px; font: 800 12px/1 Nunito, sans-serif; color: var(--gold); letter-spacing: .8px; text-transform: uppercase; }
 .dim { background: rgba(12,15,36,.6); }
-.setup .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; margin-top: 22px; align-items: start; }
-.setup label { display: block; font: 800 12px/1 Nunito, sans-serif; color: var(--mute); text-transform: uppercase; letter-spacing: .6px; margin: 0 0 7px; }
-.setup .who { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; } .setup .who i { width: 34px; height: 34px; border-radius: 50%; flex: none; }
-.setup .who.a i { background: radial-gradient(circle at 50% 38%, #ffb29c, #f0694a 70%); } .setup .who.b i { background: radial-gradient(circle at 50% 38%, #8fc0ff, #3f7fe6 70%); }
-.setup input[type=text] { flex: 1; width: 100%; height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.25); padding: 0 12px; font: 700 15px/1 Nunito, sans-serif; outline: none; } .setup input:focus { border-color: var(--gold); }
 .seg { display: flex; gap: 6px; margin-bottom: 12px; } .seg button { flex: 1; border: 1px solid rgba(255,255,255,.14); background: transparent; border-radius: 10px; padding: 11px 8px; cursor: pointer; font: 700 14px/1 Nunito, sans-serif; color: #c9d0ee; } .seg button.on { background: #fff; color: #1b2142; border-color: #fff; }
 .options .card { width: 940px; }
 .options .olist { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 30px; margin-top: 18px; }
@@ -185,32 +180,64 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 .options input[type=range] { width: 150px; accent-color: var(--gold); } .options output { font: 700 13px/1 Nunito, sans-serif; width: 30px; text-align: right; }
 .options .orow:has(input[type=range]) { grid-template-columns: 1fr auto auto; }
 .options footer { display: flex; justify-content: flex-end; margin-top: 18px; }
-.setup .microw { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; } .setup select { flex: 1; min-width: 0; height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.25); color: #fff; padding: 0 8px; font: 700 13px/1 Nunito, sans-serif; } .setup select option { color: #111; }
-.setup .microw .btn { height: 36px; padding: 0 14px; font-size: 13px; } .setup .meter { width: 70px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; flex: none; } .setup .meter b { display: block; height: 100%; width: 0; background: #5fd07a; transition: width .08s; }
 #cap .talking { font-style: normal; opacity: .7; }
-.setup .lvnote { font: 600 12.5px/1.45 Nunito, sans-serif; color: var(--mute); margin: 7px 0 0; min-height: 36px; }
-.setup .note { font: 600 13px/1.5 Nunito, sans-serif; color: var(--mute); min-height: 40px; } .setup .note b { color: #fff; } .setup .note.err { color: var(--bad); }
-.how { display: flex; flex-direction: column; gap: 10px; } .how label span { float: right; letter-spacing: 0; text-transform: none; font-weight: 700; }
-.how .hc { display: none; flex-direction: column; gap: 6px; font: 600 14px/1.45 Nunito, sans-serif; color: #d6dcf2; min-height: 250px; } .how .hc.on { display: flex; animation: pop .25s ease-out; }
-.how .hc > b { font: 600 19px/1.2 Fredoka, sans-serif; color: #fff; margin-top: 6px; }
-.how .pic { height: 150px; border-radius: 14px; background: rgba(0,0,0,.22); display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px; position: relative; overflow: hidden; }
 .mini-phone { width: 112px; height: 128px; border-radius: 18px; background: #fff; border: 5px solid #121316; padding: 26px 7px 7px; display: flex; flex-direction: column; gap: 4px; align-self: flex-end; margin-bottom: -26px; }
 .mini-phone p { align-self: flex-start; padding: 5px 8px; border-radius: 11px; background: #e9e9eb; color: #111; font: 400 10.5px/1.2 -apple-system, "Helvetica Neue", Arial, sans-serif; }
 .mini-clk { padding: 8px 12px; border-radius: 10px; background: rgba(18,22,46,.9); display: flex; flex-direction: column; gap: 4px; } .mini-clk b { font: 600 18px/1 Fredoka, sans-serif; color: #fff; } .mini-clk span { font: 700 11px/1 Nunito, sans-serif; color: var(--mute); }
-.how .pic:has(.mini-talk) { flex-direction: column; align-items: stretch; gap: 10px; }
 .mini-talk { display: flex; align-items: center; gap: 8px; } .mini-talk.r { justify-content: flex-end; }
 .mini-talk i { width: 30px; height: 30px; border-radius: 50%; flex: none; } .mini-talk i.a { background: radial-gradient(circle at 50% 38%, #ffb29c, #f0694a 70%); } .mini-talk i.b { background: radial-gradient(circle at 50% 38%, #8fc0ff, #3f7fe6 70%); }
 .mini-talk q { padding: 7px 11px; border-radius: 13px; background: rgba(255,255,255,.12); font: 600 13px/1.2 Nunito, sans-serif; color: #fff; }
-.how .pic:has(.mini-pins) { flex-direction: column; gap: 12px; }
 .mini-pins { display: flex; gap: 22px; } .mini-pins span { display: flex; align-items: center; gap: 8px; font: 700 12.5px/1 Nunito, sans-serif; color: #fff; }
 .mini-pins .pin { position: static; margin: 0; opacity: 1; flex: none; }
 .mini-keys { display: grid; grid-template-columns: auto auto; gap: 7px 18px; font: 700 12px/1 Nunito, sans-serif; color: #c5cbe6; } .mini-keys kbd { margin-right: 5px; }
 .mini-dock { display: flex; align-items: center; gap: 7px; padding: 10px 12px; border-radius: 12px; background: #1f264a; font: 700 12px/1 Nunito, sans-serif; color: var(--mute); white-space: nowrap; }
 .mini-dock em { font-style: normal; color: #fff; } .mini-dock u { text-decoration: none; padding: 7px 11px; border-radius: 8px; background: rgba(255,255,255,.12); color: #dfe5ff; font-weight: 800; } .mini-dock u.go { background: var(--gold); color: #2b2100; }
-.how nav { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
-.how nav button { border: 0; cursor: pointer; border-radius: 9px; padding: 8px 12px; font: 800 13px/1 Nunito, sans-serif; background: rgba(255,255,255,.1); color: #dfe5ff; } .how nav button:hover { filter: brightness(1.2); } .how nav button[disabled] { opacity: .3; cursor: default; }
-.how nav #howNext { margin-left: auto; }
-#howDots { display: flex; gap: 6px; } #howDots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.2); cursor: pointer; } #howDots i.on { background: var(--gold); }
+/* ---------- before the trip: How to play (big, its own panel), then one setting per page ---------- */
+.setup > .card { display: none; } .setup[data-step="how"] > .tut { display: block; animation: pop .25s ease-out; } .setup:not([data-step="how"]) > .wiz { display: flex; animation: pop .25s ease-out; }
+.setup label { display: block; font: 800 12px/1 Nunito, sans-serif; color: var(--mute); text-transform: uppercase; letter-spacing: .6px; margin: 18px 0 8px; }
+.setup .lead { margin: 12px 0 20px; font: 600 15px/1.5 Nunito, sans-serif; color: #c9d0ee; } .setup .lead b.ca { color: #ff9f86; } .setup .lead b.cb { color: #8fb6ff; }
+.setup .who { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } .setup .who i { width: 40px; height: 40px; border-radius: 50%; flex: none; }
+.setup .who > span { width: 70px; font: 800 12px/1 Nunito, sans-serif; color: var(--mute); text-transform: uppercase; letter-spacing: .5px; }
+.setup .who.a i, .vp.a i { background: radial-gradient(circle at 50% 38%, #ffb29c, #f0694a 70%); } .setup .who.b i, .vp.b i { background: radial-gradient(circle at 50% 38%, #8fc0ff, #3f7fe6 70%); }
+.setup input[type=text] { flex: 1; width: 100%; height: 46px; border-radius: 11px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.25); padding: 0 14px; font: 700 17px/1 Nunito, sans-serif; outline: none; } .setup input:focus { border-color: var(--gold); }
+.setup .note { font: 600 13.5px/1.5 Nunito, sans-serif; color: var(--mute); min-height: 42px; margin-top: 10px; } .setup .note b { color: #fff; } .setup .note.err, .vstat.err { color: var(--bad); }
+.setup .card footer { align-items: center; margin-top: 28px; } .btn.ghost { background: transparent; color: var(--mute); }
+/* the tutorial: one big card at a time */
+.tut { width: 980px; padding: 32px 38px 30px; } .tut h2 small span { margin-left: 8px; color: var(--mute); letter-spacing: 0; }
+.tut h2 { font-size: 34px; } .tut .hc { display: none; } .tut .hc.on { display: grid; grid-template-columns: 1.25fr 1fr; gap: 34px; align-items: center; margin-top: 22px; animation: pop .25s ease-out; }
+.tut .hc > b { display: none; } .tut .hc > span { font: 600 21px/1.55 Nunito, sans-serif; color: #dfe4f7; }
+.tut .pic { height: 330px; border-radius: 18px; background: rgba(0,0,0,.24); display: flex; align-items: center; justify-content: center; gap: 22px; padding: 18px; position: relative; overflow: hidden; }
+.tut .pic > * { zoom: 1.75; }
+.tut .pic:has(.mini-talk) { flex-direction: column; align-items: stretch; gap: 10px; padding: 0 40px; } .tut .pic:has(.mini-pins) { flex-direction: column; gap: 10px; }
+.tut footer #howBack { margin-right: auto; } .tut footer #howDots { margin-right: 14px; }
+#howDots { display: flex; gap: 7px; } #howDots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.2); cursor: pointer; } #howDots i.on { background: var(--gold); }
+/* the setting pages */
+.wiz { width: 760px; min-height: 470px; display: flex; flex-direction: column; } .wiz footer { margin-top: auto !important; padding-top: 24px; } .wiz #sback { margin-right: auto; }
+.wiz .pane { display: none; } .setup[data-p="names"] .pane[data-p="names"], .setup[data-p="talk"] .pane[data-p="talk"], .setup[data-p="mic"] .pane[data-p="mic"], .setup[data-p="voice"] .pane[data-p="voice"], .setup[data-p="level"] .pane[data-p="level"] { display: block; animation: pop .25s ease-out; }
+.steps { display: flex; gap: 6px; padding: 0; margin: -4px 0 22px; list-style: none; counter-reset: s; }
+.steps li { flex: 1; counter-increment: s; padding-top: 9px; border-top: 3px solid rgba(255,255,255,.12); font: 800 11.5px/1.2 Nunito, sans-serif; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.steps li::before { content: counter(s) ". "; } .steps li.done { border-color: rgba(255,207,63,.5); color: #c9b46a; } .steps li.now { border-color: var(--gold); color: #fff; }
+.pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+.pick button { display: flex; flex-direction: column; justify-content: flex-start; text-align: left; cursor: pointer; border-radius: 14px; padding: 18px 18px 20px; border: 2px solid rgba(255,255,255,.12); background: rgba(0,0,0,.18); color: #c9d0ee; }
+.pick button b { display: block; font: 600 21px/1.1 Fredoka, sans-serif; color: #fff; margin-bottom: 8px; } .pick button span { font: 600 13.5px/1.45 Nunito, sans-serif; }
+.pick button.on { border-color: var(--gold); background: rgba(255,207,63,.09); } .pick button:hover { filter: brightness(1.15); }
+.setup .microw { display: flex; align-items: center; gap: 10px; } .setup select { flex: 1; min-width: 0; height: 44px; border-radius: 11px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.25); color: #fff; padding: 0 10px; font: 700 15px/1 Nunito, sans-serif; } .setup select option { color: #111; }
+.setup .microw .btn { height: 44px; padding: 0 18px; }
+.setup .meter { height: 14px; border-radius: 7px; background: rgba(255,255,255,.12); overflow: hidden; margin-top: 16px; } .setup .meter b { display: block; height: 100%; width: 0; background: #5fd07a; transition: width .08s; }
+.setup .lv { margin-top: 22px; } .setup .lv button { padding: 16px 8px; font: 600 22px/1 Fredoka, sans-serif; }
+.setup .lvnote { font: 600 15px/1.5 Nunito, sans-serif; color: #c9d0ee; margin: 14px 0 0; min-height: 50px; } .setup .lvnote b { color: #fff; }
+/* the voice pages: the whole page is about one player saying hello */
+.vpair { display: flex; justify-content: center; gap: 70px; margin: 26px 0 10px; }
+.vp { display: flex; flex-direction: column; align-items: center; gap: 6px; opacity: .35; transition: opacity .3s; } .vp.now, .vp.ok { opacity: 1; }
+.vp .av { position: relative; width: 96px; height: 96px; margin-bottom: 14px; } .vp .av i { position: absolute; inset: 0; border-radius: 50%; }
+.vp .av u { position: absolute; inset: -9px; border-radius: 50%; border: 4px solid currentColor; opacity: 0; transform: scale(var(--lv, 1)); transition: transform .08s; } .vp.a { color: #ff9f86; } .vp.b { color: #8fb6ff; }
+.vp.now .av u { opacity: .8; } .vp.now .av { animation: breathe 1.6s ease-in-out infinite; }
+.vp.ok .av::after { content: "✓"; position: absolute; right: -6px; bottom: -4px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #5fd07a; color: #0b2a14; font: 900 18px/1 Nunito, sans-serif; }
+.vp b { font: 600 20px/1 Fredoka, sans-serif; color: #fff; } .vp em { font: 800 11px/1 Nunito, sans-serif; font-style: normal; color: var(--mute); text-transform: uppercase; letter-spacing: .5px; }
+.vsay { margin: 20px auto 0; max-width: 560px; text-align: center; padding: 16px 20px; border-radius: 14px; background: rgba(255,255,255,.07); font: 600 26px/1.3 Fredoka, sans-serif; color: #fff; }
+.vstat { margin-top: 14px; text-align: center; font: 700 15px/1.5 Nunito, sans-serif; color: var(--mute); min-height: 46px; } .vstat b { color: #fff; } .vstat.ok { color: var(--ok); }
+.vact { display: flex; justify-content: center; gap: 10px; } .vact .btn { padding: 10px 16px; font-size: 13.5px; }
+@keyframes breathe { 50% { transform: scale(1.04); } }
 /* first-game tips: a small bubble beside a control, pointing at it */
 #tipb { position: fixed; left: 0; top: 0; z-index: 2; max-width: 300px; padding: 9px 13px 10px; border-radius: 11px; background: #fff; color: #1b2142; font: 700 13.5px/1.35 Nunito, sans-serif; box-shadow: 0 10px 28px rgba(5,10,30,.4); pointer-events: none; }   /* never in the way of a click: menus and the dock draw over it */
 #tipb small { display: block; margin-bottom: 3px; font: 800 10.5px/1 Nunito, sans-serif; letter-spacing: .6px; text-transform: uppercase; color: #b78b12; }
@@ -312,45 +339,70 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
       <div class="row"><button class="btn go" id="tstart" type="button">Start</button><button class="btn" id="tdemo" type="button">Watch a demo</button><button class="btn" id="topt" type="button">Options</button></div>
     </div>
   </div>
-  <div class="screen dim setup" id="setup" data-vis="0">
-    <div class="card">
-      <h2><small>Before you go</small>Who is playing?</h2>
-      <div class="cols">
-        <div>
-          <label>Players</label>
-          <div class="who a"><i></i><input type="text" id="inA" maxlength="12" value="Minji"></div>
-          <div class="who b"><i></i><input type="text" id="inB" maxlength="12" value="Junho"></div>
-          <label style="margin-top:18px">How will you talk?</label>
-          <div class="seg"><button id="mMic" type="button">Microphone</button><button id="mKeys" type="button" class="on">Keyboard</button></div>
-          <div class="who" id="codeRow" style="display:none"><input type="text" id="inCode" maxlength="24" placeholder="Class code"></div>
-          <div class="microw" id="micRow" style="display:none"><select id="micSel" aria-label="Microphone"><option value="">Default microphone</option></select><button type="button" class="btn" id="micTest">Test</button><span class="meter"><b id="micLv"></b></span></div>
-          <p class="note" id="snote">Type each line and press Enter. Tab switches the speaker.</p>
-          <label style="margin-top:14px">Level</label>
-          <div class="seg" id="lvSeg"></div>
-          <p class="lvnote" id="lvNote"></p>
+  <div class="screen dim setup" id="setup" data-vis="0" data-step="how">
+    <!-- How to play: its own big panel, before any setting -->
+    <div class="card tut" id="how">
+      <h2><small>How to play <span id="howN">1 / 4</span></small><span id="howH">Meet Emma by 3:00.</span></h2>
+      <section class="hc on">
+        <div class="pic"><div class="mini-phone"><p>Hi! I'm at …</p><p>See you at 3:00!</p></div><div class="mini-clk"><b>2:40 PM</b><span>Meet Emma by 3:00</span></div></div>
+        <b>Meet Emma by 3:00.</b><span>Her text tells you where she is. The clock is at the top right.</span>
+      </section>
+      <section class="hc">
+        <div class="pic"><div class="mini-talk"><i class="a"></i><q>· · ·</q></div><div class="mini-talk r"><q>· · · · ·</q><i class="b"></i></div></div>
+        <b>Talk it over in English.</b><span id="howTalk">The game only listens. At the end you get feedback on your talk.</span>
+      </section>
+      <section class="hc">
+        <div class="pic"><div class="mini-pins"><span><i class="pin look"><svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="4.3" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M9.8 9.8 14 14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></i>read it</span><span><i class="pin go"><svg viewBox="0 0 16 16"><path d="M8 13 2.5 6.5h3.5V2.5h4v4h3.5z" fill="#2b2100"/></svg></i>a way to go</span></div><div class="mini-keys"><span><kbd>M</kbd> Map</span><span><kbd>E</kbd> Emma</span><span><kbd>L</kbd> Look around</span><span><kbd>H</kbd> Hint</span></div></div>
+        <b>Look for clues.</b><span>The answers are in the place: signs, the map, clocks and announcements. Never in a menu.</span>
+      </section>
+      <section class="hc">
+        <div class="pic"><div class="mini-dock"><span><em>Minji</em> suggests ___ · go together?</span><u class="go">Go</u><u>Not yet</u></div></div>
+        <b>Agree, then press Go.</b><span>Click where you want to go. Go only when you both agree. A wrong turn costs minutes, but you can fix it.</span>
+      </section>
+      <footer><button class="btn" id="howBack" type="button">Back</button><span id="howDots"><i class="on"></i><i></i><i></i><i></i></span><button class="btn ghost" id="howSkip" type="button">Skip</button><button class="btn" id="howPrev" type="button">‹ Previous</button><button class="btn go" id="howNext" type="button">Next ›</button></footer>
+    </div>
+    <!-- Setting up: one thing per page -->
+    <div class="card wiz" id="wiz">
+      <ol class="steps" id="steps"></ol>
+      <section class="pane" data-p="names">
+        <h2><small>Players</small>Who is playing?</h2>
+        <p class="lead">Two players share this screen. Player 1 is <b class="ca">orange</b> and player 2 is <b class="cb">blue</b> in the game.</p>
+        <div class="who a"><i></i><span>Player 1</span><input type="text" id="inA" maxlength="12" value="Minji"></div>
+        <div class="who b"><i></i><span>Player 2</span><input type="text" id="inB" maxlength="12" value="Junho"></div>
+      </section>
+      <section class="pane" data-p="talk">
+        <h2><small>Talking</small>How will you talk?</h2>
+        <div class="pick">
+          <button type="button" id="mMic"><b>Microphone</b><span>Talk out loud. One microphone hears you both.</span></button>
+          <button type="button" id="mKeys" class="on"><b>Keyboard</b><span>Type each line and press Enter. Tab switches the speaker.</span></button>
         </div>
-        <div class="how" id="how">
-          <label>How to play <span id="howN">1 / 4</span></label>
-          <section class="hc on">
-            <div class="pic"><div class="mini-phone"><p>Hi! I'm at …</p><p>See you at 3:00!</p></div><div class="mini-clk"><b>2:40 PM</b><span>Meet Emma by 3:00</span></div></div>
-            <b>Meet Emma by 3:00.</b><span>Her text tells you where she is. The clock is at the top right.</span>
-          </section>
-          <section class="hc">
-            <div class="pic"><div class="mini-talk"><i class="a"></i><q>· · ·</q></div><div class="mini-talk r"><q>· · · · ·</q><i class="b"></i></div></div>
-            <b>Talk it over in English.</b><span id="howTalk">The game only listens. At the end you get feedback on your talk.</span>
-          </section>
-          <section class="hc">
-            <div class="pic"><div class="mini-pins"><span><i class="pin look"><svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="4.3" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M9.8 9.8 14 14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></i>read it</span><span><i class="pin go"><svg viewBox="0 0 16 16"><path d="M8 13 2.5 6.5h3.5V2.5h4v4h3.5z" fill="#2b2100"/></svg></i>a way to go</span></div><div class="mini-keys"><span><kbd>M</kbd> Map</span><span><kbd>E</kbd> Emma</span><span><kbd>L</kbd> Look around</span><span><kbd>H</kbd> Hint</span></div></div>
-            <b>Look for clues.</b><span>The answers are in the place: signs, the map, clocks and announcements. Never in a menu.</span>
-          </section>
-          <section class="hc">
-            <div class="pic"><div class="mini-dock"><span><em>Minji</em> suggests ___ · go together?</span><u class="go">Go</u><u>Not yet</u></div></div>
-            <b>Agree, then press Go.</b><span>Click where you want to go. Go only when you both agree. A wrong turn costs minutes, but you can fix it.</span>
-          </section>
-          <nav><button type="button" id="howPrev" aria-label="Previous">‹</button><span id="howDots"><i class="on"></i><i></i><i></i><i></i></span><button type="button" id="howNext">Next ›</button></nav>
+        <label for="inCode">Team code</label>
+        <div class="who" id="codeRow"><input type="text" id="inCode" maxlength="24" placeholder="Team code"></div>
+        <p class="note" id="snote"></p>
+      </section>
+      <section class="pane" data-p="mic">
+        <h2><small>Microphone</small>Check the microphone</h2>
+        <p class="lead">Pick the microphone, then say something. The green bar should move when you talk.</p>
+        <div class="microw" id="micRow"><select id="micSel" aria-label="Microphone"><option value="">Default microphone</option></select><button type="button" class="btn" id="micTest">Test</button></div>
+        <div class="meter big"><b id="micLv"></b></div>
+        <p class="note" id="mnote"></p>
+      </section>
+      <section class="pane voice" data-p="voice">
+        <h2><small>Voices</small><span id="vH">Minji, say hello</span></h2>
+        <div class="vpair">
+          <div class="vp a" id="vpA"><div class="av"><i></i><u></u></div><b id="vnA">Minji</b><em>Player 1</em></div>
+          <div class="vp b" id="vpB"><div class="av"><i></i><u></u></div><b id="vnB">Junho</b><em>Player 2</em></div>
         </div>
-      </div>
-      <footer><button class="btn" id="sback" type="button">Back</button><button class="btn go" id="sgo" type="button">Start the trip</button></footer>
+        <p class="vsay" id="vSay">“Hi, I’m Minji. Nice to meet you.”</p>
+        <p class="vstat" id="vStat">Starting the microphone…</p>
+        <div class="vact" id="vAct"></div>
+      </section>
+      <section class="pane" data-p="level">
+        <h2><small>Level</small>How hard should the trip be?</h2>
+        <div class="seg lv" id="lvSeg"></div>
+        <p class="lvnote" id="lvNote"></p>
+      </section>
+      <footer><button class="btn" id="sback" type="button">Back</button><button class="btn go" id="snext" type="button">Next ›</button><button class="btn go" id="sgo" type="button">Start the trip</button></footer>
     </div>
   </div>
   <div class="screen dim options" id="options" data-vis="0">
