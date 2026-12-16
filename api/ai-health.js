@@ -59,5 +59,35 @@ module.exports = async (req, res) => {
       diag = { status: r.status, ms: Date.now() - t0, finish: c.finish_reason, usage: j.usage, contentLen: (m.content || "").length, reasoningLen: (m.reasoning_content || m.reasoning || "").length, head: String(m.content || "").slice(0, 300), tail: String(m.content || "").slice(-120), err: j.error ? String(j.error.message || j.error).slice(0, 200) : undefined };
     } catch (e) { diag = { error: String(e.message).slice(0, 100), ms: Date.now() - t0 }; }
   }
-  res.status(200).json({ key: true, model, results, ...(real ? { real } : {}), ...(diag ? { diag } : {}) });
+  // ?bench=1[&effort=none|low|medium][&model=...]: tricky made-up talks for the director, scored against the answer a teacher would give
+  let bench;
+  if (req.query && req.query.bench) {
+    const sc = require("./scene.js"), { callLLM } = require("./_ai.js");
+    const stairs = { id: "stairs", question: "Which stairs go to your train?", situation: "The players are at Times Sq-42 St. Two stairways: \"Downtown & Brooklyn N Q R W\" and \"Uptown & Queens N Q R W\". Emma is at 34 St, south of them.", options: [{ id: "uptown", label: "the Uptown stairs", keys: ["uptown"] }, { id: "downtown", label: "the Downtown stairs", keys: ["downtown"] }], events: [] };
+    const train = { id: "train", question: "Which train will you take?", situation: "Downtown platform at 57 St-7 Av. Express track: Q, next stop Times Sq. Local track: R, every stop. Clock: Q in 2 min, R in 5 min. Both stop at 34 St-Herald Sq.", options: [{ id: "q", label: "the Q express", keys: ["q", "express"] }, { id: "r", label: "the R local", keys: ["r", "local"] }], events: [] };
+    const C = [
+      [stairs, [["A", "Uptown or downtown?"], ["B", "Hmm, I'm not sure yet."]], null, false],
+      [stairs, [["A", "Emma is on 34th and we are on 42nd, so we go down."], ["B", "Right, the numbers get smaller. Let's do it."]], "downtown", true],
+      [stairs, [["A", "Let's go uptown."], ["B", "No wait, 34 is lower than 42. Downtown."], ["A", "Oh yes, you're right. Downtown."]], "downtown", true],
+      [stairs, [["A", "Downtown?"], ["B", "Not downtown. I think uptown."]], "uptown", false],
+      [stairs, [["A", "I don't want to go uptown."], ["B", "Me neither. The other one then."], ["A", "Okay."]], "downtown", true],
+      [train, [["A", "The Q comes in two minutes and it's express."], ["B", "Express is faster. Let's take it."]], "q", true],
+      [train, [["A", "Should we take the local?"], ["B", "No, the Q skips stops, it's quicker."], ["A", "Okay, the Q."]], "q", true],
+      [train, [["A", "The R stops at every station."], ["B", "So that one is slow. Let's take the other train."]], "q", false],
+      [train, [["A", "Which one is better?"], ["B", "The clock says Q two minutes, R five minutes."]], null, false],
+      [train, [["A", "How about the R? It's not crowded."], ["B", "Sounds good to me."]], "r", true],
+    ];
+    const effort = String(req.query.effort || "none"), bm = String(req.query.model || model);
+    const runs = await Promise.all(C.map(async ([scene, lines, want, agreed]) => {
+      const r = sc._read({ names: { A: "Mina", B: "Joon" }, turns: lines.map(([who, text]) => ({ who, text })), scene });
+      const t0 = Date.now();
+      try {
+        const out = sc._validate(await callLLM({ model: bm, system: sc._system, prompt: sc._prompt(r), temperature: 0.2, maxTokens: effort === "none" ? 600 : 3000, timeoutMs: 40000, effort }), r);
+        return { ms: Date.now() - t0, ok: (out.choice || null) === want && !!out.agreed === agreed, got: [out.choice, out.agreed], want: [want, agreed] };
+      } catch (e) { return { ms: Date.now() - t0, ok: false, err: String(e.message).slice(0, 40) }; }
+    }));
+    const ms = runs.map(x => x.ms).sort((a, b) => a - b);
+    bench = { model: bm, effort, correct: runs.filter(x => x.ok).length + "/" + runs.length, medianMs: ms[ms.length >> 1], maxMs: ms[ms.length - 1], runs };
+  }
+  res.status(200).json({ key: true, model, results, ...(real ? { real } : {}), ...(diag ? { diag } : {}), ...(bench ? { bench } : {}) });
 };
