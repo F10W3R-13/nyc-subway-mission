@@ -102,6 +102,7 @@ body.riding .pa { top: 232px; } body.riding .doors, body.riding #toast { top: 29
 .tip button { border: 0; cursor: pointer; border-radius: 9px; padding: 10px 16px; font: 800 14px/1 Nunito, sans-serif; color: #e6ebff; background: rgba(255,255,255,.12); white-space: nowrap; } .tip button:hover { filter: brightness(1.2); } .tip button.go { background: var(--gold); color: #2b2100; }
 .closer { position: absolute; left: 50%; transform: translateX(-50%); top: 92px; padding: 9px 16px; border-radius: 999px; background: rgba(20,25,52,.9); font: 700 13.5px/1 Nunito, sans-serif; color: #dfe5ff; }
 .top, .dock, .phone, .strip, .pa, .doors, #toast, .hint, .card, .title > div, .report .in, .maptools { zoom: var(--s, 1); }
+@media (max-height: 560px) { .phone { top: 172px; height: 380px; zoom: calc(var(--s, 1) * .8); } }
 .turn { display: none; }
 @media (orientation: portrait) and (max-width: 900px) { .turn { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; padding: 40px; text-align: center; background: var(--navy); font: 600 22px/1.4 Fredoka, sans-serif; } }
 /* the cue that it is time to talk, and the quiet note that it is not */
