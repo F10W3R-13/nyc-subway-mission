@@ -11,6 +11,7 @@ const report = require('../../api/report.js');
 const client = await import('../ai-client.js');
 director.CFG.timeoutMs = 80;
 report.CFG.timeoutMs = 80;
+report.CFG.split = false;   // most report tests check one whole reply; the split test turns it on
 
 // ---------- tiny stand-in network ----------
 const STATIONS = {
@@ -279,6 +280,32 @@ await test('report: good reply with fabricated quotes and extra fields', async (
   assert.ok(!r.json.phrasesUsed.includes('teleport now'));
   assert.deepEqual(r.json.phrasesNext, ['Which train should we take?']);
   assert.ok(lastPrompt.includes('Minji') && lastPrompt.includes('"Sounds good. Let\'s go!"'));
+});
+
+await test('report: split into player A, player B and team requests at once', async () => {
+  report.CFG.split = true;
+  try {
+    const before = llmCalls;
+    llmQueue = [
+      { good: ['At the start you asked "Where do we need to go?": it opened the plan.', 'You said "I never said this": fake.'], next: { text: 'Give a reason.', example: 'Take the N, because it is fast.', ko: '이유를 말해요.' },
+        better: [{ said: 'How about we take the N train?', better: 'How about the N train? It goes to 34th.', why: 'Adds a reason.' }] },
+      { good: ['On the street you said "Oh no, it closed.": you noticed the problem.'], next: { text: 'Suggest first.', example: "Why don't we take the 6?", ko: '먼저 제안해요.' },
+        better: [{ said: 'We need go to Empire State Building.', better: 'We need to go to the Empire State Building.', why: 'Clearer.' }] },
+      { headline: 'Minji and Junho change plans', teamwork: 'Minji led; Junho noticed the closed station.', phrasesUsed: [], phrasesNext: [], scores: { reason: { pts: 18, why: 'x' }, talk: { pts: 11, why: 'y' } } },
+    ];
+    const r = await call(report, rReq());
+    assert.equal(llmCalls - before, 3); { const { scores, ...rest } = r.json; checkReportShape(rest); }
+    assert.equal(r.json.headline, 'Minji and Junho change plans');
+    assert.equal(r.json.players.A.good.length, 1, 'praise quoting unsaid words dropped');
+    assert.equal(r.json.players.B.next.example, "Why don't we take the 6?");
+    assert.deepEqual(r.json.better.map(b => b.who), ['A', 'B']);
+    assert.equal(r.json.scores.reason.pts, 18);
+    // one part fails (and its quick retry): the rest stays, the missing player gets the rule feedback
+    llmQueue = [503, { good: ['On the street you said "Oh no, it closed.": you noticed it.'], next: { text: 'Suggest first.', example: 'x y z' }, better: [] },
+      { headline: 'H', teamwork: 'T' }, 503];
+    const f = await call(report, rReq());
+    assert.equal(f.json.headline, 'H'); assert.ok(f.json.players.A.good.length >= 1); assert.ok(!f.json.fallback);
+  } finally { report.CFG.split = false; }
 });
 
 await test('report: hostile reply is capped, failures give the fallback', async () => {

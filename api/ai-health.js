@@ -39,7 +39,7 @@ module.exports = async (req, res) => {
       report: req.query.real === "scene" ? undefined : await run("report", { names: { A: "Mina", B: "Joon" }, turns, steps: [{ n: 1, who: "A", text: "downtown" }], events: [], seconds: 300, mission: { goal: "Meet Emma at 5 Av & W 34 St" } }),
     };
   }
-  // ?sample=1|2|3|all: the full coach report for made-up trips (api/_report_samples.js), in parallel, to judge its quality
+  // ?sample=1|2|3|all[&split=0]: the full coach report for made-up trips (api/_report_samples.js), in parallel, to judge its quality
   // A report takes 1-2 minutes: &bg=1 answers at once with an id and keeps working; ?sampleOut=<id> reads the result later.
   let samples;
   if (req.query && req.query.sampleOut) {
@@ -48,6 +48,7 @@ module.exports = async (req, res) => {
   }
   if (req.query && req.query.sample) {
     const S = require("./_report_samples.js"), h = require("./report.js");
+    h.CFG.split = req.query.split !== "0";   // &split=0: the old single request, to compare times
     const pick = req.query.sample === "all" ? S.map((_, i) => i) : [Math.max(1, Math.min(S.length, +req.query.sample || 1)) - 1];
     const runAll = () => Promise.all(pick.map(async i => {
       const t0 = Date.now(); let out = null;
