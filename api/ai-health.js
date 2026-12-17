@@ -40,15 +40,26 @@ module.exports = async (req, res) => {
     };
   }
   // ?sample=1|2|3|all: the full coach report for made-up trips (api/_report_samples.js), in parallel, to judge its quality
+  // A report takes 1-2 minutes: &bg=1 answers at once with an id and keeps working; ?sampleOut=<id> reads the result later.
   let samples;
+  if (req.query && req.query.sampleOut) {
+    const id = String(req.query.sampleOut).replace(/[^a-z0-9]/gi, "").slice(0, 20);
+    return res.status(200).json((await require("./_store.js").getJSON(`diag/report-${id}.json`, true)) || { pending: true });
+  }
   if (req.query && req.query.sample) {
     const S = require("./_report_samples.js"), h = require("./report.js");
     const pick = req.query.sample === "all" ? S.map((_, i) => i) : [Math.max(1, Math.min(S.length, +req.query.sample || 1)) - 1];
-    samples = await Promise.all(pick.map(async i => {
+    const runAll = () => Promise.all(pick.map(async i => {
       const t0 = Date.now(); let out = null;
       await h({ method: "POST", body: { code, ...S[i] } }, { setHeader() {}, status() { return this; }, json(j) { out = j; } });
       return { sample: i + 1, ms: Date.now() - t0, report: out };
     }));
+    if (req.query.bg) {
+      const id = Date.now().toString(36);
+      require("@vercel/functions").waitUntil(runAll().then(s => require("./_store.js").putJSON(`diag/report-${id}.json`, { samples: s })).catch(e => console.error("sample", e && e.message)));
+      return res.status(200).json({ started: id });
+    }
+    samples = await runAll();
   }
   // ?diag=scene|report[&effort=none|low][&model=...][&max=n]: one raw call on the Go path with that prompt, to see why it is slow or bad
   let diag;

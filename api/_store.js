@@ -91,4 +91,4 @@ async function saveResult(team, rec) {
   await putJSON(path, { at, team: team.n, code: team.code, ...rec });
 }
 
-module.exports = { has, checkCode, findTeam, createClass, listClasses, getClass, listResults, deleteClass, saveResult, normCode };
+module.exports = { putJSON, getJSON, has, checkCode, findTeam, createClass, listClasses, getClass, listResults, deleteClass, saveResult, normCode };
