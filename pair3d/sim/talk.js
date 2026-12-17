@@ -94,7 +94,8 @@ export function decide(d, { until = null, hintAfter = 14 } = {}) {
     const show = r => {
       last = r;
       const o = d.options.find(x => x.id === r.choice);
-      talk.ui.status(o ? { who: r.proposer, label: o.label, choice: o.id, agreed: r.agreed && (r.final || talk.mode === 'demo' || talk.auto), other: r.proposer === 'A' ? 'B' : 'A' } : null);
+      if (!o) return;   // a turn with no new choice in it leaves the shown proposal and its Go button alone (Not yet clears it)
+      talk.ui.status({ who: r.proposer, label: o.label, choice: o.id, agreed: r.agreed && (r.final || talk.mode === 'demo' || talk.auto), other: r.proposer === 'A' ? 'B' : 'A' });
     };
     const onTurn = async () => {
       const mine = talk.turns.slice(start), my = ++seq;

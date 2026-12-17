@@ -464,7 +464,8 @@ onTick(() => {
 });
 // the paper map: click a station to propose riding there
 const mapPts = () => Object.entries(MS.STATIONS).map(([k, s]) => { const [x, y] = screenOf(MS.px2w(s.x, s.y)); return { k, x, y }; });
-const mapNear = (x, y) => (active.scene === mapScene ? mapPts().map(p => ({ ...p, d: Math.hypot(p.x - x, p.y - y) })).filter(p => p.d < 34).sort((a, b) => a.d - b.d)[0] || null : null);
+// only stations that are answers: a dot without a label (a second platform of a labelled station) must not swallow the click
+const mapNear = (x, y) => (active.scene === mapScene ? mapPts().filter(p => !(GD.d && GD.d.stations) || GD.d.stations[p.k]).map(p => ({ ...p, d: Math.hypot(p.x - x, p.y - y) })).filter(p => p.d < 34).sort((a, b) => a.d - b.d)[0] || null : null);
 function mapClick(x, y) {
   const d = GD.d, p = mapNear(x, y); if (!p) return; GD.stuckAt = clock.t + hintAfter();
   const o = d.stations[p.k]; if (o) propose(d, o); else showToast('That station is not close to Emma. Look again.');
