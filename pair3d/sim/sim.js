@@ -2,7 +2,7 @@
 // 57 St–7 Av (street → entrance → turnstiles → downtown platform), the ride, and the arrival.
 // Pauses at each decision so the players can talk (and look around with the mouse); ?auto plays straight through.
 import * as THREE from 'three';
-import { Q, RECORD, renderer, camera, clock, tween, wait, ease, easeOut, easeIn, smooth, lerp, clamp, cam, setShot, camTo, camVia, follow, onTick, explore, setExplore, focusHotspot, setOutline, quality, show, start, vis, setStage, showToast, newRun, alive, bloom, W, H } from './core.js';
+import { Q, RECORD, renderer, camera, clock, tween, wait, ease, easeOut, easeIn, smooth, lerp, clamp, cam, setShot, camTo, render, camVia, follow, onTick, explore, setExplore, focusHotspot, setOutline, quality, show, start, vis, setStage, showToast, newRun, alive, bloom, W, H } from './core.js';
 import { buildMap, KIDS } from './mapscene.js';
 import { buildStation, L } from './station.js';
 import { train, doors, arrive, depart, doorX, CAR, stripMapTex } from './train.js';
@@ -24,7 +24,7 @@ import { PA_PIECES } from './pa-pieces.js';
 import { paPlan } from './pa-join.js';
 import { nextSpeaker } from './director.js';
 import { talk, say, decide, hintNow, resetTalk, startMic, stopMic, hearPlayer, micOn, micLevel, directorConfig } from './talk.js';
-import { askReport } from '../ai-client.js';
+import { askReport, askScore } from '../ai-client.js';
 import { scoreBase, scoreAll } from './score.js';
 import { tip, tipDone, tipsRun } from './tips.js';
 
@@ -173,6 +173,19 @@ const _ta = new THREE.Vector3(), _tb = new THREE.Vector3();
 onTick(() => { for (let i = 0; i < tags.length; i += 2) { const a = tags[i].tag, b = tags[i + 1].tag; if (!a.visible) continue; a.getWorldPosition(_ta).project(camera); b.getWorldPosition(_tb).project(camera);
   const close = Math.abs(_ta.x - _tb.x) * W() / 2 < 96 && Math.abs(_ta.y - _tb.y) * H() / 2 < 30; b.center.y = close ? -1.08 : 0; } });
 // street scenes do not draw the rooms under the street (nothing to see there yet, and much less to render)
+// The first look at the mezzanine and the gates used to stall a frame or more: shaders compiled and textures went up to
+// the GPU right then (measured: 10+ programs and ~28 textures in the dip). Do that work early, off screen, while the
+// players are on the map: turn the rooms on, compile, upload every texture, draw the mezzanine and gate views once
+// through the full post chain, then put everything back and draw the map again in the same task (nothing flashes).
+function prewarm(B) {
+  const prev = active.scene, p = camera.position.clone(), q = camera.quaternion.clone(), f = camera.fov;
+  try {
+    underground(B.sc, B.ST, true); show(B.sc); renderer.compile(B.sc, camera);
+    B.sc.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) for (const k in m) { const t = m[k]; if (t && t.isTexture) renderer.initTexture(t); } });
+    for (const s of [SHOT.mezz, SHOT.gatePOV]) { camera.position.set(...s.pos); camera.lookAt(...s.look); camera.fov = s.fov ?? f; camera.updateProjectionMatrix(); render(); }
+  } catch (e) { console.warn('prewarm', e && e.message); }
+  underground(B.sc, B.ST, false); show(prev); camera.position.copy(p); camera.quaternion.copy(q); camera.fov = f; camera.updateProjectionMatrix(); render();
+}
 function underground(scene, st, on) {
   const u = st.userData;
   if (!u.skirt) {   // with the rooms hidden the street stands on a plain solid block, like a model base
@@ -1284,6 +1297,7 @@ async function runTrip() {
   for (const o of Object.values(rides)) for (const s of [-1, 1]) doors(o.train, s, false, 0.01);
   MS.setStart(S0);
 
+  setTimeout(() => { if (ok() && active.scene === mapScene) prewarm(B0); }, 700);   // while they read the map
   await phaseMapT(S0); if (!ok()) return;
   let B = await phaseStreet(B0, entryOf(B0)); if (!ok()) return;
   let at = await phasePlatformT(B, 'gates'); if (!ok()) return;
@@ -1718,11 +1732,13 @@ function showResult() {
   const low = shareA < 35 ? 'A' : shareA > 65 ? 'B' : null;
   $('coach').textContent = low ? `${nm(low)} spoke less this time. Next trip, ${nm(low)} suggests first.` : 'You shared the talking well. Try adding a reason with “because” next time.';
   vis('top', false); vis('dock', false); showPhone(false); vis('result', true);
-  G.rep = null; const run = G.runId = (G.runId || 0) + 1; startReport().then(rep => { if (G.runId === run) drawScore(scoreAll(G.base, rep && rep.scores), false); });
+  G.rep = null; const run = G.runId = (G.runId || 0) + 1; G.fast = null; startReport(run);
 }
 $('again').onclick = () => { vis('result', false); toTitle(); };
 // The coach report is asked for as soon as the result shows, so it is usually ready when the players open it.
-function startReport() {
+// The score comes first from a fast score-only request (~2 s); the long report starts right after and is sent
+// those same scores, so the result screen, the report and the teacher page all show one number.
+function startReport(run = G.runId) {
   const payload = { code: CODE(), level: LV, mission: { id: MISSION.id, goal: MISSION.goal }, names: talk.names, turns: talk.turns.map(t => ({ who: t.who, text: t.text, t: t.t })),
     steps: [...new Set(G.steps.map(x => x.n))].map(n => [...G.steps].reverse().find(x => x.n === n)).filter(Boolean).slice(0, 12),
     legs: G.legs.slice(0, 12).map(l => ({ text: l.text, ok: !!l.ok, cost: l.cost || 0 })), events: G.events, seconds: G.seconds || 0,
@@ -1730,7 +1746,12 @@ function startReport() {
     result: (() => { const late = G.min - MISSION.dueMin, s = stats(), tot = s.A.words + s.B.words || 1;
       return { stars: late > 0 ? 1 : G.wrong ? 2 : 3, late, wrong: G.wrong, arrive: fmt(G.min), trip: TR ? TR.code : '', shareA: Math.round(s.A.words / tot * 100), mode: talk.mode, base: (({ balance, english, route, time, ruleReason, ruleTalk }) => ({ balance, english, route, time, ruleReason, ruleTalk }))(G.base || baseNow()) }; })() };
   G.repAt = performance.now();
-  return (G.rep = askReport(payload, CODE() ? {} : { fetch: async () => ({ ok: false }) }));
+  const off = CODE() ? {} : { fetch: async () => ({ ok: false }) };
+  return (G.rep = askScore(payload, off).catch(() => null).then(fast => {
+    const draw = sc => { if (G.runId === run) drawScore(scoreAll(G.base || baseNow(), sc), false); };
+    G.fast = fast; if (fast) { draw(fast); payload.result.scores = fast; }
+    return askReport(payload, off).then(rep => { if (fast) rep.scores = fast; else draw(rep && rep.scores); return rep; });
+  }));
 }
 $('full').onclick = async () => {
   $('repin').innerHTML = '<h2>Writing your feedback…</h2><p class="sub">The coach is reading everything you said. This can take a minute. <b id="repT"></b></p>'; vis('result', false); vis('report', true);

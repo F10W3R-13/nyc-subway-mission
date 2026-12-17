@@ -217,9 +217,10 @@ async function saveForTeacher(team, body, q, rep) {
   // the 100-point score (pair3d/sim/score.js): the game's counted parts + the coach's two talk scores (or the game's rule ones)
   const b = r.base && typeof r.base === "object" ? r.base : null;
   if (b) {
-    const sc = rep.scores || {}, part = { balance: num(b.balance, 0, 10), english: num(b.english, 0, 10), route: num(b.route, 0, 25), time: num(b.time, 0, 15),
+    // the fast scores (api/score.js) the players already saw win over the report's own, so the teacher sees the same number
+    const sc = scoresOf(r.scores) || rep.scores || {}, part = { balance: num(b.balance, 0, 10), english: num(b.english, 0, 10), route: num(b.route, 0, 25), time: num(b.time, 0, 15),
       reason: sc.reason ? sc.reason.pts : num(b.ruleReason, 0, 25), talk: sc.talk ? sc.talk.pts : num(b.ruleTalk, 0, 15) };
-    if (Object.values(part).every(v => v != null)) rec.result.score = { total: Object.values(part).reduce((a, v) => a + v, 0), ...part, ai: !!rep.scores };
+    if (Object.values(part).every(v => v != null)) rec.result.score = { total: Object.values(part).reduce((a, v) => a + v, 0), ...part, ai: !!(scoresOf(r.scores) || rep.scores) };
   }
   try { await Promise.race([store.saveResult(team, rec), new Promise((_, no) => setTimeout(() => no(new Error("save_timeout")), 8000))]); }
   catch (e) { console.error("report save", e && e.message); }
@@ -231,3 +232,4 @@ module.exports.readRequest = readRequest;
 module.exports.PHRASES = PHRASES;
 module.exports.buildPrompt = buildPrompt;
 module.exports.SYSTEM = SYSTEM;
+module.exports.scoresOf = scoresOf;

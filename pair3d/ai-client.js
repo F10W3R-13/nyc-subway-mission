@@ -255,3 +255,10 @@ export async function askReport(payload, opts = {}) {
   if (!j || !j.players || !j.headline) return fallbackReport(payload);
   return j;
 }
+
+// Only the coach's two talk scores, fast (api/score.js): {reason,talk} or null (then the game keeps its rule scores).
+export async function askScore(payload, opts = {}) {
+  const f = opts.fetch || globalThis.fetch.bind(globalThis);
+  const j = await post(opts.url || '/api/score', payload, opts.timeoutMs || 20000, f);
+  return (j && j.scores && j.scores.reason && j.scores.talk) ? j.scores : null;
+}
