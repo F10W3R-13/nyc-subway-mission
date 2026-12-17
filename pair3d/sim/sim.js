@@ -25,6 +25,7 @@ import { paPlan } from './pa-join.js';
 import { nextSpeaker } from './director.js';
 import { talk, say, decide, hintNow, resetTalk, startMic, stopMic, hearPlayer, micOn, micLevel, directorConfig } from './talk.js';
 import { askReport } from '../ai-client.js';
+import { scoreBase, scoreAll } from './score.js';
 import { tip, tipDone, tipsRun } from './tips.js';
 
 const AUTO = Q.has('auto') || (RECORD && !Q.has('manual'));
@@ -285,7 +286,7 @@ const curLevel = () => RULES[levelN() - 1];
 const startMin = () => MISSION.dueMin - LEVELS[levelN() - 1].budget - (SLACK[opt.time] ?? SLACK.normal);
 function addMin(n, penalty = false) {
   const a = G.min; G.min += n;
-  if (penalty) { tip('clock', 'A wrong turn costs minutes. Late still counts, with fewer stars.', 'time', 'left'); $('time').classList.add('bump'); wait(1.6).then(() => $('time').classList.remove('bump')); }
+  if (penalty) { tip('clock', 'A wrong turn costs minutes. Late still counts, with fewer points.', 'time', 'left'); $('time').classList.add('bump'); wait(1.6).then(() => $('time').classList.remove('bump')); }
   if (!G.lateSent && G.min >= MISSION.dueMin - 6 && G.playing && G.step < 6) { G.lateSent = true; wait(1.2).then(() => emmaSays(EMMA.late5)); }
   return tween(Math.min(1.4, 0.25 + n * 0.1), k => { $('time').textContent = fmt(a + n * k); $('phonet').textContent = fmt(a + n * k).replace(/ [AP]M/, ''); }, k => k);
 }
@@ -744,7 +745,7 @@ async function runLegacy() {
   setExplore(false); toggleMap(false);
   ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'strip', 'cue', 'watch', 'doors', 'title', 'setup', 'result', 'report'].forEach(k => vis(k, false));
   $('wipe').style.opacity = 0; $('dip').style.opacity = 0; $('dwl').style.display = $('dwr').style.display = 'none'; cover = null;
-  Object.assign(G, { min: startMin(), legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: 'Q', decision: null, playing: true, t0: clock.t, lastPA: '' }); guideClose(); stripHide();
+  Object.assign(G, { min: startMin(), legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: 'Q', decision: null, playing: true, t0: clock.t, lastPA: '' }); guideClose(); stripHide(); G.goodEnd = G.min + LEVELS[levelN() - 1].budget;
   INK.strokes.length = 0; INK.redraw(); INK.zoomReset(); phonePin = false; showPhone(false); resetTalk(); $('msgs').innerHTML = ''; $('time').textContent = fmt(G.min); $('phonet').textContent = fmt(G.min).replace(/ [AP]M/, ''); idleCaption(); setKbWho('A');
   $('na').textContent = nm('A'); $('nb').textContent = nm('B');
   const B0 = BUN[P.start]; B0.sc.add(kA, kB);
@@ -1274,7 +1275,7 @@ async function runTrip() {
   ['dock', 'pa', 'badge', 'hint', 'obj', 'phone', 'strip', 'cue', 'watch', 'doors', 'title', 'setup', 'result', 'report'].forEach(k => vis(k, false));
   $('wipe').style.opacity = 0; $('dip').style.opacity = 0; $('dwl').style.display = $('dwr').style.display = 'none'; cover = null;
   const slack = TR.slack + ((SLACK[opt.time] ?? SLACK.normal) - SLACK.normal);
-  Object.assign(G, { min: MISSION.dueMin - Math.ceil(TR.best) - slack, legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: L0.route, decision: null, playing: true, t0: clock.t, lastPA: '' }); guideClose(); stripHide();
+  Object.assign(G, { min: MISSION.dueMin - Math.ceil(TR.best) - slack, legs: [], wrong: 0, events: [], steps: [], lateSent: false, route: L0.route, decision: null, playing: true, t0: clock.t, lastPA: '' }); guideClose(); stripHide(); G.goodEnd = G.min + Math.ceil(TR.best);   // the fastest way's arrival: the time score compares with it
   INK.strokes.length = 0; INK.redraw(); INK.zoomReset(); phonePin = false; showPhone(false); resetTalk(); $('msgs').innerHTML = ''; $('time').textContent = fmt(G.min); $('phonet').textContent = fmt(G.min).replace(/ [AP]M/, ''); idleCaption(); setKbWho('A');
   $('na').textContent = nm('A'); $('nb').textContent = nm('B'); $('meetAt').textContent = meetOf().corner;
   B0.sc.add(kA, kB);
@@ -1698,10 +1699,16 @@ function stats() {
   for (const t of talk.turns) { const p = s[t.who]; p.turns++; p.words += t.text.split(/\s+/).length; if (/\?\s*$|^(where|which|what|how|why|who|can|could|should|do|does|did|is|are)\b/i.test(t.text)) p.q++; }
   return s;
 }
+// the 100-point score (see score.js): counted parts now, the coach's two talk scores when the report comes
+const baseNow = () => scoreBase({ turns: talk.turns, decisions: G.legs.length, wrong: G.wrong, extraMin: G.goodEnd == null ? 0 : G.min - G.goodEnd });
+function drawScore(sc, pending) {
+  $('stars').innerHTML = pending ? `<b>…</b><span>/100</span><em>Scoring your talk…</em>` : `<b>${sc.total}</b><span>/100</span><em>Speaking ${sc.speaking}/60 · Mission ${sc.mission}/40</em>`;
+  $('pts').innerHTML = sc.items.map(i => `<div title="${esc(i.why)}"><span>${esc(i.label)}</span><i><u style="width:${Math.round(i.pts / i.max * 100)}%"></u></i><b>${pending && (i.k === 'reason' || i.k === 'talk') ? '…' : i.pts}<small>/${i.max}</small></b></div>`).join('');
+}
 function showResult() {
   const late = G.min - MISSION.dueMin, stars = late > 0 ? 1 : G.wrong ? 2 : 3;
   $('rh').textContent = late > 0 ? 'You made it. A little late!' : G.wrong ? 'You met Emma on time!' : 'A perfect trip!';
-  $('stars').innerHTML = '★'.repeat(stars) + `<s>${'★'.repeat(3 - stars)}</s>`;
+  G.base = baseNow(); drawScore(scoreAll(G.base), true);
   $('rt').textContent = fmt(G.min);
   $('rs').className = late > 0 ? 'late' : 'ok'; $('rs').textContent = late > 0 ? `${late} min late · ${G.wrong} wrong turn${G.wrong === 1 ? '' : 's'}` : `${-late} min early · ${G.wrong} wrong turn${G.wrong === 1 ? '' : 's'}`; if (TR) $('rs').textContent += ` · trip ${TR.code}`;
   $('legs').innerHTML = G.legs.map(l => `<div class="${l.ok ? '' : 'x'}"><i>${l.ok ? '✓' : '↺'}</i><span>${esc(l.text)}${l.quote ? `<q>${esc(l.quote)}</q>` : ''}</span><em>${l.cost ? `+${l.cost} min` : ''}</em></div>`).join('');
@@ -1711,7 +1718,7 @@ function showResult() {
   const low = shareA < 35 ? 'A' : shareA > 65 ? 'B' : null;
   $('coach').textContent = low ? `${nm(low)} spoke less this time. Next trip, ${nm(low)} suggests first.` : 'You shared the talking well. Try adding a reason with “because” next time.';
   vis('top', false); vis('dock', false); showPhone(false); vis('result', true);
-  G.rep = null; startReport();
+  G.rep = null; const run = G.runId = (G.runId || 0) + 1; startReport().then(rep => { if (G.runId === run) drawScore(scoreAll(G.base, rep && rep.scores), false); });
 }
 $('again').onclick = () => { vis('result', false); toTitle(); };
 // The coach report is asked for as soon as the result shows, so it is usually ready when the players open it.
@@ -1721,7 +1728,7 @@ function startReport() {
     legs: G.legs.slice(0, 12).map(l => ({ text: l.text, ok: !!l.ok, cost: l.cost || 0 })), events: G.events, seconds: G.seconds || 0,
     // saved for the teacher page when a team code was used (see api/report.js)
     result: (() => { const late = G.min - MISSION.dueMin, s = stats(), tot = s.A.words + s.B.words || 1;
-      return { stars: late > 0 ? 1 : G.wrong ? 2 : 3, late, wrong: G.wrong, arrive: fmt(G.min), trip: TR ? TR.code : '', shareA: Math.round(s.A.words / tot * 100), mode: talk.mode }; })() };
+      return { stars: late > 0 ? 1 : G.wrong ? 2 : 3, late, wrong: G.wrong, arrive: fmt(G.min), trip: TR ? TR.code : '', shareA: Math.round(s.A.words / tot * 100), mode: talk.mode, base: (({ balance, english, route, time, ruleReason, ruleTalk }) => ({ balance, english, route, time, ruleReason, ruleTalk }))(G.base || baseNow()) }; })() };
   G.repAt = performance.now();
   return (G.rep = askReport(payload, CODE() ? {} : { fetch: async () => ({ ok: false }) }));
 }
@@ -1731,7 +1738,9 @@ $('full').onclick = async () => {
   const rep = await (G.rep || startReport()).finally(() => clearInterval(tick));
   const pl = w => { const p = rep.players[w] || { good: [], next: {} }; return `<section class="${w.toLowerCase()}"><h3><i></i>${esc(nm(w))}</h3><h5>What went well</h5><ul>${(p.good || []).map(g => `<li>${esc(g)}</li>`).join('')}</ul><h5>Try next time</h5><p>${esc((p.next && p.next.text) || '')}</p>${p.next && p.next.example ? `<p><q>“${esc(p.next.example)}”</q></p>` : ''}${p.next && p.next.ko ? `<p class="ko">${esc(p.next.ko)}</p>` : ''}</section>`; };
   const scenes = []; for (const t of talk.turns) { const title = (D[t.scene] && D[t.scene].title) || ''; if (!scenes.length || scenes[scenes.length - 1].title !== title) scenes.push({ title, turns: [] }); scenes[scenes.length - 1].turns.push(t); }
+  const sc = scoreAll(G.base || baseNow(), rep.scores);
   $('repin').innerHTML = `<h2>${esc(rep.headline)}</h2><p class="sub">${esc(rep.teamwork || '')}${rep.fallback ? ' · quick feedback (the AI coach is offline)' : ''}</p>
+    <section class="wide score"><h3>Score <b>${sc.total}</b><small>/100 · Speaking ${sc.speaking}/60 · Mission ${sc.mission}/40</small></h3><div class="pts">${sc.items.map(i => `<div><span>${esc(i.label)}</span><i><u style="width:${Math.round(i.pts / i.max * 100)}%"></u></i><b>${i.pts}<small>/${i.max}</small></b><p>${esc(i.why)}</p></div>`).join('')}</div></section>
     <div class="two">${pl('A')}${pl('B')}</div>
     ${(rep.better || []).length ? `<section class="wide"><h3>Say it better</h3><div class="better">${rep.better.map(b => `<div><s>${esc(b.said)}</s><i>→</i><s class="new">${esc(b.better)}</s><small>${esc(b.why || '')}</small></div>`).join('')}</div></section>` : ''}
     <section class="wide"><h3>Useful phrases</h3><div class="chips">${(rep.phrasesUsed || []).map(p => `<span>✓ ${esc(p)}</span>`).join('')}${(rep.phrasesNext || []).map(p => `<span class="next">Try: ${esc(p)}</span>`).join('')}</div></section>

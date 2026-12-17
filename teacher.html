@@ -91,10 +91,15 @@ async function openClass(id) {
   $('gameUrl').textContent = location.origin + '/pair3d/dist/sim.html';
   $('cnt').textContent = `(${res.length}판)`;
   if (!res.length) { $('results').innerHTML = '<p class="muted">아직 끝난 판이 없습니다. 학생이 결과 화면까지 가면 여기에 나옵니다.</p>'; return; }
-  $('results').innerHTML = `<table><thead><tr><th>팀</th><th>시각</th><th>이름</th><th>난이도</th><th>결과</th><th>걸린 시간</th><th>말한 비율</th><th>AI 한줄평</th></tr></thead><tbody>${res.map((r, i) => {
+  // ranking: each team's best score (100 points), highest first
+  const best = {}; for (const r of res) { const sc = r.result && r.result.score; if (sc && (!best[r.team] || sc.total > best[r.team].sc.total)) best[r.team] = { sc, r }; }
+  const rank = Object.entries(best).sort((a, b) => b[1].sc.total - a[1].sc.total);
+  const rankHtml = rank.length ? `<h3>조별 순위 (100점 만점, 팀별 최고 점수)</h3><table><thead><tr><th>순위</th><th>팀</th><th>이름</th><th>총점</th><th>말하기 /60</th><th>미션 /40</th><th>근거 /25</th><th>주고받기 /15</th><th>균형 /10</th><th>영어 양 /10</th><th>길 /25</th><th>시간 /15</th></tr></thead><tbody>${rank.map(([t, { sc, r }], i) =>
+    `<tr><td>${i + 1}</td><td>${esc(t)}팀</td><td>${esc(r.names.A)}, ${esc(r.names.B)}</td><td><b>${sc.total}</b></td><td>${sc.reason + sc.talk + sc.balance + sc.english}</td><td>${sc.route + sc.time}</td><td>${sc.reason}</td><td>${sc.talk}</td><td>${sc.balance}</td><td>${sc.english}</td><td>${sc.route}</td><td>${sc.time}</td></tr>`).join('')}</tbody></table><p class="muted">근거·주고받기는 AI 코치가 대화를 읽고 매긴 점수입니다 (AI가 꺼져 있던 판은 게임 규칙으로 계산).</p><h3>모든 판</h3>` : '';
+  $('results').innerHTML = rankHtml + `<table><thead><tr><th>팀</th><th>시각</th><th>이름</th><th>점수</th><th>난이도</th><th>결과</th><th>걸린 시간</th><th>말한 비율</th><th>AI 한줄평</th></tr></thead><tbody>${res.map((r, i) => {
     const x = r.result || {}, lateTxt = x.late == null ? '' : x.late > 0 ? `${x.late}분 늦음` : `${-x.late}분 일찍`;
     const share = x.shareA == null ? '' : `${esc(r.names.A)} ${x.shareA}% · ${esc(r.names.B)} ${100 - x.shareA}%`;
-    return `<tr class="row" data-i="${i}"><td>${r.team}팀</td><td>${when(r.at)}</td><td>${esc(r.names.A)}, ${esc(r.names.B)}</td><td>${r.level ?? ''}</td><td>${x.stars != null ? '★'.repeat(x.stars) : ''} ${lateTxt}${x.wrong ? ` · 잘못 간 길 ${x.wrong}` : ''}</td><td>${r.seconds ? Math.round(r.seconds / 60) + '분' : ''}</td><td>${share}</td><td>${esc(r.report && r.report.headline)}</td></tr>`;
+    return `<tr class="row" data-i="${i}"><td>${r.team}팀</td><td>${when(r.at)}</td><td>${esc(r.names.A)}, ${esc(r.names.B)}</td><td>${x.score ? '<b>' + x.score.total + '</b>' : ''}</td><td>${r.level ?? ''}</td><td>${lateTxt}${x.wrong ? ` · 잘못 간 길 ${x.wrong}` : ''}</td><td>${r.seconds ? Math.round(r.seconds / 60) + '분' : ''}</td><td>${share}</td><td>${esc(r.report && r.report.headline)}</td></tr>`;
   }).join('')}</tbody></table>`;
   $('results').querySelectorAll('tr.row').forEach(tr => (tr.onclick = () => toggle(tr, res[+tr.dataset.i])));
 }
@@ -104,7 +109,7 @@ function toggle(tr, r) {
   const pl = w => { const p = (rep.players && rep.players[w]) || {}; const n = p.next || {};
     return `<div><h3>${esc(nm(w))}</h3><b>잘한 점</b><ul>${(p.good || []).map(g => `<li>${esc(g)}</li>`).join('')}</ul><b>다음에 해 볼 것</b><p>${esc(n.text)}${n.example ? `<br>“${esc(n.example)}”` : ''}${n.ko ? `<br><span class="muted">${esc(n.ko)}</span>` : ''}</p></div>`; };
   const x = r.result || {};
-  const html = `<td colspan="8">
+  const html = `<td colspan="9">
     <p class="muted">여정 ${esc(x.trip)} · 도착 ${esc(x.arrive)} · ${x.mode === 'mic' ? '마이크' : x.mode === 'keys' ? '타이핑' : esc(x.mode)}${rep.fallback ? ' · AI 코치 대신 간단 피드백' : ''}</p>
     <p>${esc(rep.teamwork)}</p>
     <div class="two">${pl('A')}${pl('B')}</div>
