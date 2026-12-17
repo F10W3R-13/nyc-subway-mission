@@ -39,6 +39,17 @@ module.exports = async (req, res) => {
       report: req.query.real === "scene" ? undefined : await run("report", { names: { A: "Mina", B: "Joon" }, turns, steps: [{ n: 1, who: "A", text: "downtown" }], events: [], seconds: 300, mission: { goal: "Meet Emma at 5 Av & W 34 St" } }),
     };
   }
+  // ?sample=1|2|3|all: the full coach report for made-up trips (api/_report_samples.js), in parallel, to judge its quality
+  let samples;
+  if (req.query && req.query.sample) {
+    const S = require("./_report_samples.js"), h = require("./report.js");
+    const pick = req.query.sample === "all" ? S.map((_, i) => i) : [Math.max(1, Math.min(S.length, +req.query.sample || 1)) - 1];
+    samples = await Promise.all(pick.map(async i => {
+      const t0 = Date.now(); let out = null;
+      await h({ method: "POST", body: { code, ...S[i] } }, { setHeader() {}, status() { return this; }, json(j) { out = j; } });
+      return { sample: i + 1, ms: Date.now() - t0, report: out };
+    }));
+  }
   // ?diag=scene|report[&effort=none|low][&model=...][&max=n]: one raw call on the Go path with that prompt, to see why it is slow or bad
   let diag;
   if (req.query && req.query.diag) {
@@ -101,5 +112,5 @@ module.exports = async (req, res) => {
     const ms = runs.map(x => x.ms).sort((a, b) => a - b);
     bench = { judge: req.query.judge || "llm", model: bm, effort, correct: runs.filter(x => x.ok).length + "/" + runs.length, medianMs: ms[ms.length >> 1], maxMs: ms[ms.length - 1], runs };
   }
-  res.status(200).json({ key: true, typesafeKey: !!process.env.TYPESAFE_API_KEY, model, results, ...(real ? { real } : {}), ...(diag ? { diag } : {}), ...(bench ? { bench } : {}) });
+  res.status(200).json({ key: true, typesafeKey: !!process.env.TYPESAFE_API_KEY, model, results, ...(real ? { real } : {}), ...(diag ? { diag } : {}), ...(bench ? { bench } : {}), ...(samples ? { samples } : {}) });
 };
