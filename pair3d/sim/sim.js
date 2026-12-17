@@ -831,7 +831,7 @@ async function phaseStreet(B, E0, skip = false) {
       await wait(2.0); const back = await dip(); if (!ok()) return; cover = back; addMin(1);
       const d2 = bestDir(O.st, O.line), B2 = bundle(platformOf(O.st, O.line, d2, trapAt(O.st, O.line, d2)));
       parkTrains(B2); setClock(B2.U, B2.T.clock); B2.sc.add(kA, kB);
-      return phaseStreet(B2, null, true);
+      return phaseStreet(B2, entryOf(B2), true);   // a drawn trip's station has no entry in the old fixed table
     }
     if (E.ok ? !E.ok[r.choice] : r.choice !== E.right) {
       leg(false, O.only ? `Walked to the ${O.only.toLowerCase()} entrance first` : `Walked to the ${O.routes.join(' ')} entrance first`, r, 3);
