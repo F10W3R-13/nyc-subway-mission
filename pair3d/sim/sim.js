@@ -724,6 +724,11 @@ function rollEvents(P) {
 // what covers the screen between two scenes, and how the next scene uncovers it
 let cover = null;
 async function uncover() { const c = cover; cover = null; if (typeof c === 'function') await c(); else if (c === 'doors') await doorWipe(false, 0.6); else if (c === 'wipe') await wipe(false, W() / 2, H() / 2, 0.6); }
+// safety net (presentation day): the screen must never stay covered by the doors or a fade. If nothing uncovers it
+// within 10 s of game time (a scene that failed to start), uncover it here; a script error does the same at once.
+let coverT = 0;
+onTick(dt => { if (!cover) { coverT = 0; return; } coverT += dt; if (coverT > 10) { coverT = 0; console.warn('cover watchdog'); uncover(); } });
+addEventListener('unhandledrejection', () => { if (cover) uncover(); });
 const HALL_SC = {};
 function hallScene(key) {
   if (!HALL_SC[key]) { const sc = buildHall(HALLS[key]); explore.hotspots.push(...sc.userData.U.hot.map(h => ({ ...h, scene: sc }))); HALL_SC[key] = sc; }
