@@ -1739,7 +1739,7 @@ $('again').onclick = () => { vis('result', false); toTitle(); };
 // The score comes first from a fast score-only request (~2 s); the long report starts right after and is sent
 // those same scores, so the result screen, the report and the teacher page all show one number.
 function startReport(run = G.runId) {
-  const payload = { code: CODE(), level: LV, mission: { id: MISSION.id, goal: MISSION.goal }, names: talk.names, turns: talk.turns.map(t => ({ who: t.who, text: t.text, t: t.t })),
+  const payload = { code: CODE(), level: LV, mission: { id: MISSION.id, goal: MISSION.goal }, names: talk.names, turns: talk.turns.map(t => ({ who: t.who, text: t.text, t: t.t, scene: (D[t.scene] && D[t.scene].title) || '' })),
     steps: [...new Set(G.steps.map(x => x.n))].map(n => [...G.steps].reverse().find(x => x.n === n)).filter(Boolean).slice(0, 12),
     legs: G.legs.slice(0, 12).map(l => ({ text: l.text, ok: !!l.ok, cost: l.cost || 0 })), events: G.events, seconds: G.seconds || 0,
     // saved for the teacher page when a team code was used (see api/report.js)
@@ -1763,7 +1763,7 @@ $('full').onclick = async () => {
   $('repin').innerHTML = `<h2>${esc(rep.headline)}</h2><p class="sub">${esc(rep.teamwork || '')}${rep.fallback ? ' · quick feedback (the AI coach is offline)' : ''}</p>
     <section class="wide score"><h3>Score <b>${sc.total}</b><small>/100 · Speaking ${sc.speaking}/60 · Mission ${sc.mission}/40</small></h3><div class="pts">${sc.items.map(i => `<div><span>${esc(i.label)}</span><i><u style="width:${Math.round(i.pts / i.max * 100)}%"></u></i><b>${i.pts}<small>/${i.max}</small></b><p>${esc(i.why)}</p></div>`).join('')}</div></section>
     <div class="two">${pl('A')}${pl('B')}</div>
-    ${(rep.better || []).length ? `<section class="wide"><h3>Say it better</h3><div class="better">${rep.better.map(b => `<div><s>${esc(b.said)}</s><i>→</i><s class="new">${esc(b.better)}</s><small>${esc(b.why || '')}</small></div>`).join('')}</div></section>` : ''}
+    ${(rep.better || []).length ? `<section class="wide"><h3>Say it better</h3><div class="better">${rep.better.map(b => `<div><s>${b.who ? `<b class="${b.who.toLowerCase()}">${esc(nm(b.who))}</b> ` : ''}${esc(b.said)}</s><i>→</i><s class="new">${esc(b.better)}</s><small>${esc(b.why || '')}${b.ko ? `<br><span class="ko">${esc(b.ko)}</span>` : ''}</small></div>`).join('')}</div></section>` : ''}
     <section class="wide"><h3>Useful phrases</h3><div class="chips">${(rep.phrasesUsed || []).map(p => `<span>✓ ${esc(p)}</span>`).join('')}${(rep.phrasesNext || []).map(p => `<span class="next">Try: ${esc(p)}</span>`).join('')}</div></section>
     <section class="wide"><h3>What you said</h3><div class="log">${scenes.map(s => `<h6>${esc(s.title)}</h6>` + s.turns.map(t => `<p><b class="${t.who.toLowerCase()}">${esc(nm(t.who))}</b><span>${esc(t.text)}</span></p>`).join('')).join('')}</div></section>
     <footer><button class="btn" id="rback" type="button">Back</button><button class="btn go" id="ragain" type="button">Play again</button></footer>`;
