@@ -256,6 +256,8 @@ function scoresOf(x) {
   return reason && talk ? { reason, talk } : null;
 }
 
+// set only by /api/ai-health to compare the two ways (a Symbol cannot come in through JSON)
+const SPLIT = Symbol.for("report.split");
 module.exports = async (req, res) => {
   const body = await gate(req, res);
   if (!body) return;
@@ -272,7 +274,7 @@ module.exports = async (req, res) => {
     try { return await ask(p, BACKUP(), "low", CFG.retryMs); }
     catch (e) { console.error("report", p || "all", errCode(e)); return null; }
   };
-  if (CFG.split) {
+  if (body[SPLIT] !== undefined ? body[SPLIT] : CFG.split) {
     const [a, b, t] = await Promise.all([part("A"), part("B"), part("team")]);
     rep = a || b || t ? sanitize(mergeParts(a, b, t), q) : fallbackReport(q);
   } else {

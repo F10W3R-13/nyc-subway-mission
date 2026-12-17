@@ -48,12 +48,12 @@ module.exports = async (req, res) => {
   }
   if (req.query && req.query.sample) {
     const S = require("./_report_samples.js"), h = require("./report.js");
-    h.CFG.split = req.query.split !== "0";   // &split=0: the old single request, to compare times
+    const split = req.query.split !== "0";   // &split=0: the old single request, to compare times
     const pick = req.query.sample === "all" ? S.map((_, i) => i) : [Math.max(1, Math.min(S.length, +req.query.sample || 1)) - 1];
     const runAll = () => Promise.all(pick.map(async i => {
       const t0 = Date.now(); let out = null;
-      await h({ method: "POST", body: { code, ...S[i] } }, { setHeader() {}, status() { return this; }, json(j) { out = j; } });
-      return { sample: i + 1, ms: Date.now() - t0, report: out };
+      await h({ method: "POST", body: { code, ...S[i], [Symbol.for("report.split")]: split } }, { setHeader() {}, status() { return this; }, json(j) { out = j; } });
+      return { sample: i + 1, split, ms: Date.now() - t0, report: out };
     }));
     if (req.query.bg) {
       const id = Date.now().toString(36);
