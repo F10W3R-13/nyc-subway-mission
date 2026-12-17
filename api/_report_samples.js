@@ -1,6 +1,9 @@
 // Made-up trips for checking the coach report (GET /api/ai-health?code=...&sample=1|2|3|all).
 // Talk is written the way Korean high-school speakers really sound through speech-to-text: short, some Korean-English, many "okay".
-const T = (scene, rows) => rows.map(([who, text]) => ({ who, text, scene }));
+// the question on screen for each scene, as the game sends it
+const Q = { map: "Which station is closest to Emma?", entrance: "Which entrance do you need?", pay: "How do you get through the gate?", stairs: "Which stairs go to 34th Street?",
+  wrongPlatform: "Is this your platform?", train: "Which train will you take?", getOff: "Where do you get off?", exit: "Which exit is closest to Emma?" };
+const T = (scene, rows) => rows.map(([who, text]) => ({ who, text, scene: Q[scene] }));
 module.exports = [
   { // 1: level 2, both talk, few reasons, one wrong platform
     names: { A: "Minji", B: "Hyun" }, level: 2, seconds: 540, events: [],
