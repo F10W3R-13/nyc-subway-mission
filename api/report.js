@@ -134,7 +134,7 @@ Fields:
 - headline: max 8 words, uses their names, says something true about THIS trip (not just "Great job").
 - players.A / players.B:
   "good": 1–2 things THAT player did well. Each one: the moment + their exact words in quotes + why it helped (e.g. "At the stairs you said \"34 is small number\": a clear reason, so you agreed fast."). Look for: giving a reason, asking the partner, reading a sign, the map, the clock or Emma's text aloud, noticing a mistake, disagreeing politely.
-  If the player said almost nothing useful, find the one best thing they did say.
+  Saying only "okay", "yes" or repeating the partner is NOT a strength: never praise it or claim they checked something they did not. If the player said almost nothing useful, praise the one real thing they did (asking, reading a sign, even saying "I don't know" honestly) and keep it to one item.
   "next": ONE habit to build ("text", one sentence, names the moment: best a wrong turn, or a moment they only said "okay"/"yes"), an "example" sentence they could have said right then, and "ko": one short Korean sentence explaining the tip.
   A and B must get DIFFERENT advice fitted to how each talked: the one who led → ask the partner and check together; the quiet one → suggest first or add a reason; the one who only agreed → say why or ask a question.
   If a player already gives reasons and asks questions, give a stretch goal instead: politely disagree ("Are you sure? I think…"), build on the partner's idea ("Good point, and…"), or sum up the plan before moving.
