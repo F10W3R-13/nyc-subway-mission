@@ -267,7 +267,7 @@ await test('report: good reply with fabricated quotes and extra fields', async (
       { said: 'How about we take the N train?', better: 'How about taking the N train?', why: 'Also natural.' },
       { said: 'Where do we need to go?', better: 'Where should we go?', why: 'shorter' },
     ],
-    phrasesUsed: ['Where do we need to go?', 'Oh no', 'teleport now'], phrasesNext: ['Which train should we take?', 'Fly away', 'What do you think?'] }];
+    phrasesUsed: ['Where do we need to go?', 'Oh no, it closed', 'Oh no', 'teleport now'], phrasesNext: ['Which train should we take?', 'Fly away', 'What do you think?'] }];
   const r = await call(report, rReq());
   assert.equal(r.status, 200); checkReportShape(r.json);
   assert.equal(r.json.better.length, 3);
@@ -275,7 +275,7 @@ await test('report: good reply with fabricated quotes and extra fields', async (
   assert.ok(!r.json.better.some(b => /helicopter/.test(b.said)));
   assert.equal(r.json.players.A.good.length, 2); assert.equal(r.json.players.A.next.ko, '준호에게 더 물어보세요.');
   assert.equal(r.json.players.B.next.ko, undefined, 'non-Korean ko dropped');
-  assert.ok(r.json.phrasesUsed.includes('Where do we need to go?') && r.json.phrasesUsed.includes("Why don't we…?") && r.json.phrasesUsed.includes('Oh no'));
+  assert.ok(r.json.phrasesUsed.includes('Where do we need to go?') && r.json.phrasesUsed.includes("Why don't we…?") && r.json.phrasesUsed.includes('Oh no, it closed') && !r.json.phrasesUsed.includes('Oh no'));
   assert.ok(!r.json.phrasesUsed.includes('teleport now'));
   assert.deepEqual(r.json.phrasesNext, ['Which train should we take?']);
   assert.ok(lastPrompt.includes('Minji') && lastPrompt.includes('"Sounds good. Let\'s go!"'));

@@ -124,6 +124,8 @@ ${convText(q.turns)}
 
 Write a coach report that helps each student SPEAK better next time. Rules for everything you write:
 - Simple English: short sentences, words a Korean high-school student knows. No grammar terms.
+- In players.A / players.B talk TO that student as "you". Everywhere else use their names. Never use he/she/his/her.
+- Keep each sentence short: every "good" item, "next.text", "why" and "teamwork" under 25 words.
 - Be specific: every point names a moment (e.g. "At the stairs", "On the platform") and quotes real words in double quotes, copied EXACTLY from the conversation.
 - No empty praise ("Good job", "Great teamwork", "You did well") unless the same sentence says exactly what was good.
 - Example sentences must fit THAT moment of THIS trip (real station, line or sign names), max 14 words, and sound like a real person talking, not a textbook.
@@ -135,10 +137,11 @@ Fields:
   If the player said almost nothing useful, find the one best thing they did say.
   "next": ONE habit to build ("text", one sentence, names the moment: best a wrong turn, or a moment they only said "okay"/"yes"), an "example" sentence they could have said right then, and "ko": one short Korean sentence explaining the tip.
   A and B must get DIFFERENT advice fitted to how each talked: the one who led → ask the partner and check together; the quiet one → suggest first or add a reason; the one who only agreed → say why or ask a question.
+  If a player already gives reasons and asks questions, give a stretch goal instead: politely disagree ("Are you sure? I think…"), build on the partner's idea ("Good point, and…"), or sum up the plan before moving.
 - teamwork: 1–2 sentences: who led, who checked, how they decided, with one concrete moment (best: how they handled the wrong turn, or a disagreement).
 - better: 2–3 items, from BOTH players when both spoke. Pick the most useful lines to upgrade, in this order: what they said just before a wrong turn; one-word answers ("Okay.", "Yes."); choices with no reason; unclear subway words.
   "said": copied EXACTLY from the conversation (one turn). "better": what THAT student could say instead in that moment: keep their idea, change only 1–2 things (add a reason with "because", a question back, or the right subway word), max 14 words. "why": one short reason naming the change. "ko": a short Korean note.
-  Never "fix" a line that is already fine.
+  Never "fix" a line that is already fine, and never only add a station or exit name to a line that was clear in the moment.
 - phrasesUsed: target phrases (or other natural phrases) they really said. phrasesNext: up to 3 target phrases they did not use.
 Never invent quotes. Do not count anything (the app shows counts).
 - scores: grade two things for the TEAM (both players together), honestly, so teams can be compared:
@@ -162,9 +165,9 @@ function sanitize(raw, q) {
   const player = who => {
     const p = P[who] && typeof P[who] === "object" ? P[who] : {};
     // a point that quotes words nobody said is dropped (quotes in "…" or “…”)
-    const good = strList(p.good, 2, 200).filter(g => [...g.matchAll(/["“]([^"”]{4,})["”]/g)].every(m => findQuote(m[1], q.turns)));
+    const good = strList(p.good, 2, 260).filter(g => [...g.matchAll(/["“]([^"”]{4,})["”]/g)].every(m => findQuote(m[1], q.turns)));
     const n = p.next && typeof p.next === "object" ? p.next : {};
-    const next = { text: clean(n.text, 160), example: clean(n.example, 120) };
+    const next = { text: clean(n.text, 200), example: clean(n.example, 140) };
     if (ko(n.ko)) next.ko = ko(n.ko);
     return { good: good.length ? good : fb.players[who].good, next: next.text ? next : fb.players[who].next };
   };
@@ -183,7 +186,9 @@ function sanitize(raw, q) {
   for (const p of strList(r.phrasesUsed, 8, 60)) {
     const target = PHRASES.find(x => norm(x[0]) === norm(p));
     if (target) continue; // targets come from the regex only
-    if (findQuote(p, q.turns) && !used.some(u => norm(u) === norm(p))) used.push(p);
+    const n = norm(p);
+    if (n.split(" ").length < 3 || PHRASES.some(x => norm(x[0]).includes(n) || n.includes(norm(x[0]).replace(/ \.*$/, "")))) continue;
+    if (findQuote(p, q.turns) && !used.some(u => norm(u).includes(n) || n.includes(norm(u))) && used.length < all.size + 2) used.push(p);
   }
   const notUsed = PHRASES.map(p => p[0]).filter(p => !all.has(p));
   let next = strList(r.phrasesNext, 3, 60).map(p => PHRASES.find(x => norm(x[0]) === norm(p))).filter(Boolean).map(x => x[0]).filter(p => !all.has(p));
@@ -191,7 +196,7 @@ function sanitize(raw, q) {
   return {
     headline: clean(r.headline, 60) || fb.headline,
     players: { A: player("A"), B: player("B") },
-    teamwork: clean(r.teamwork, 160) || fb.teamwork,
+    teamwork: clean(r.teamwork, 320) || fb.teamwork,
     better,
     phrasesUsed: used.slice(0, 6),
     phrasesNext: [...new Set(next)].slice(0, 3),
@@ -201,7 +206,7 @@ function sanitize(raw, q) {
 // the coach's two talk scores (reasons 0-25, back-and-forth 0-15); anything else is dropped and the game uses its rules
 function scoresOf(x) {
   if (!x || typeof x !== "object") return null;
-  const one = (o, max) => { const n = Math.round(+(o && o.pts)); return o && typeof o === "object" && Number.isFinite(n) ? { pts: Math.max(0, Math.min(max, n)), why: clean(o.why, 140) } : null; };
+  const one = (o, max) => { const n = Math.round(+(o && o.pts)); return o && typeof o === "object" && Number.isFinite(n) ? { pts: Math.max(0, Math.min(max, n)), why: clean(o.why, 240) } : null; };
   const reason = one(x.reason, 25), talk = one(x.talk, 15);
   return reason && talk ? { reason, talk } : null;
 }
